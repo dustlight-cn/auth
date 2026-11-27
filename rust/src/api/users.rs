@@ -105,9 +105,10 @@ pub async fn current_user(
     ctx: Ctx,
 ) -> Result<Json<User>> {
     auth.require_scope("read:user")?;
-    let uid = auth
-        .uid()
-        .ok_or_else(|| ApiError::unauthenticated("Principal is not User"))?;
+    // Legacy `UserController#getTokenUser`: a client-only token gets UNAUTHORIZED (401).
+    let uid = auth.uid().ok_or_else(|| {
+        ApiError::details(code::UNAUTHORIZED, "Principal is not User")
+    })?;
     let client_id = auth.client_id().to_string();
     let user = crate::repo::users::load_by_uid_with_client(&state.db, uid, &client_id)
         .await?
@@ -179,10 +180,18 @@ pub async fn reset_password(State(state): State<SharedState>, ctx: Ctx) -> Resul
         .verify_code(CodeScene::ResetPassword, &verification, None)
         .await?;
     let hashed = hash_password(&password)?;
-    if target.contains('@') {
-        crate::repo::users::update_password_by_email(&state.db, &target, &hashed).await?;
+    // The legacy service reported an error when no account matched the address
+    // (`DefaultUserService#updatePasswordByEmail` -> UPDATE_USER_FAIL).
+    let updated = if target.contains('@') {
+        crate::repo::users::update_password_by_email(&state.db, &target, &hashed).await?
     } else {
-        crate::repo::users::update_password_by_phone(&state.db, &target, &hashed).await?;
+        crate::repo::users::update_password_by_phone(&state.db, &target, &hashed).await?
+    };
+    if !updated {
+        return Err(ApiError::details(
+            code::UPDATE_USER_FAIL,
+            "fail to update password by email or phone",
+        ));
     }
     Ok(())
 }

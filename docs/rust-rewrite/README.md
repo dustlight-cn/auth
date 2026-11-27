@@ -55,7 +55,8 @@ cargo check --all-targets
 
 # 接口兼容性 / 验证码流程 / 冒烟（在能访问 auth-server 的环境里跑）
 python3 tests/api_compat.py      # 109 项：覆盖前端会发的全部请求 + CORS + 文档端点
-python3 tests/code_flows.py      # 注册 / 重置密码 / 换绑手机号的验证码闭环
+python3 tests/code_flows.py      # 注册 / 重置密码 / 换绑手机号的验证码闭环（短信）
+python3 tests/email_flows.py     # 邮箱注册 / 换绑 / 重置（直接构造 Redis 验证码，无需 SMTP）
 python3 tests/e2e_smoke.py       # 35 项：四种 grant、PKCE、JWT、userinfo、分页、错误体
 ```
 
