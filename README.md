@@ -147,3 +147,11 @@ kubectl apply -f https://raw.githubusercontent.com/dustlight-cn/auth/master/docs
 ## 鸣谢
 
 [![JetBrains](docs/img/jetbrains.svg?raw=true)](https://www.jetbrains.com/?from=Auth)
+
+## Rust 重写（进行中）
+
+`rust/` 目录是后端（原 `auth-service` + `auth-core`）的 Rust + PostgreSQL 重写，第一版目标是与现有
+Java 实现**行为等价**，前端 `auth-ui` 与已接入的第三方无需改动：
+
+- 兼容性与迁移说明：[docs/rust-rewrite/README.md](docs/rust-rewrite/README.md)
+- 产品设计优化建议（不属于第一版范围）：[docs/PRODUCT-DESIGN.md](docs/PRODUCT-DESIGN.md)

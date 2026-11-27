@@ -1,0 +1,55 @@
+[package]
+name = "auth-server"
+version = "1.3.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Dustlight Auth - OAuth2.1 / OpenID Connect authorization server and user center (Rust rewrite of the legacy Java service)"
+license = "Apache-2.0"
+
+[dependencies]
+# web
+axum = { version = "0.8", features = ["macros", "http2"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "catch-panic"] }
+hyper = { version = "1", features = ["server", "http1", "http2"] }
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+
+# serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+
+# database / cache
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid", "json", "macros", "migrate"] }
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+
+# auth / crypto
+bcrypt = "0.15"
+jsonwebtoken = { version = "9", features = ["use_pem"] }
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+sha2 = "0.10"
+hmac = "0.12"
+sha1 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+uuid = { version = "1", features = ["v4"] }
+
+# misc
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+percent-encoding = "2"
+async-trait = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "pool", "hostname"] }
+
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

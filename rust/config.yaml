@@ -1,0 +1,109 @@
+# Auth server configuration (Rust rewrite).
+#
+# Every value can be overridden from the environment; see `src/config.rs` for the list
+# (DATABASE_URL, REDIS_URL, SERVER_HOST, SERVER_PORT, AUTH_PUBLIC_URL, JWT_SIGNING_KEY,
+#  JWT_VERIFIER_KEY, OIDC_ISSUER, OIDC_AUTHORIZE_ENDPOINT, CAPTCHA_ENABLED, RECAPTCHA_SECRET,
+#  STORAGE_TYPE, STORAGE_PREFIX, STORAGE_BASE_URL, SMTP_HOST/PORT/USER/PASS/FROM, RUST_LOG).
+#
+# The legacy `application.yaml` keys map as follows:
+#   mysql.*                  -> database.url (PostgreSQL DSN)
+#   redis.*                  -> redis.url
+#   dustlight.auth.jwt.*     -> jwt.*
+#   dustlight.auth.oidc.*    -> oidc.*
+#   dustlight.auth.captcha.* -> auth.captcha.*
+#   dustlight.auth.storage.* -> auth.storage.*
+#   dustlight.auth.service.pattern.* -> auth.patterns.*
+#   dustlight.auth.service.snowflake.* -> auth.snowflake.*
+#   spring.mail.*            -> auth.smtp.*
+#   dustlight.captcha.sender.* -> auth.sms.*
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  # External base URL; empty = derived from the request (X-Forwarded-* aware).
+  public_url: ""
+
+database:
+  url: "postgres://auth:auth@postgres:5432/auth"
+  max_connections: 8
+  min_connections: 2
+  acquire_timeout: 30
+  # Run the embedded migrations on start-up.
+  migrate: true
+
+redis:
+  url: "redis://redis:6379/0"
+
+# RSA keys for JWT/JWS. Replace them in production (or point JWT_SIGNING_KEY at a file with @path).
+jwt:
+  signing_key: ""
+  verifier_key: ""
+
+oidc:
+  issuer: ""
+  authorize_endpoint: ""
+
+auth:
+  captcha:
+    enabled: true
+    recaptcha:
+      secret: "6Lcp1xAaAAAAAJh6jmR8oWjEiqwGgbBTS7BnDpbX"
+      parameter_name: "g-recaptcha-response"
+    code:
+      length: 6
+      chars: "0123456789"
+      ttl: 300
+  storage:
+    type: local          # local | s3
+    prefix: "upload/auth/"
+    local_root: "."
+    default_expiration: 900000
+    s3:
+      endpoint: ""
+      region: "us-east-1"
+      bucket: ""
+      access_key_id: ""
+      secret_access_key: ""
+      path_style: true
+  patterns:
+    username: "^[a-zA-Z]([-_a-zA-Z0-9]{5,19})$"
+    email: "^\\S+@\\S+$"
+    password: "^.{6,20}$"
+    phone: "^\\+(9[976]\\d|8[987530]\\d|6[987]\\d|5[90]\\d|42\\d|3[875]\\d|2[98654321]\\d|9[8543210]|8[6421]|6[6543210]|5[87654321]|4[987654310]|3[9643210]|2[70]|7|1)\\d{1,14}$"
+  snowflake:
+    machine_id: null
+    data_center_id: null
+    start_timestamp: null
+  smtp:
+    host: ""
+    port: 465
+    user: ""
+    pass: ""
+    from: ""
+    starttls: false
+  sms:
+    provider: none        # none | aliyun | tencent
+    aliyun:
+      access_key_id: ""
+      access_key_secret: ""
+      sign_name: ""
+      templates: {}
+    tencent:
+      secret_id: ""
+      secret_key: ""
+      sdk_app_id: ""
+      sign_name: ""
+      region: "ap-guangzhou"
+      templates: {}
+  authorization_code:
+    key_prefix: "auth_code:"
+    duration: 900000
+  approval:
+    expiry: 2592000
+  token:
+    access_token_validity: 43200
+    refresh_token_validity: 2592000
+    reuse_refresh_token: true
+
+log:
+  level: "info"
