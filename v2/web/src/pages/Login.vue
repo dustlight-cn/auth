@@ -10,6 +10,9 @@
         <q-input v-model="password" :label="t('login.password')" type="password" filled autocomplete="current-password" :rules="[required]" @keyup.enter="submit" />
         <q-btn class="full-width" color="primary" unelevated no-caps :label="t('login.submit')" :loading="busy" @click="submit" />
         <div class="text-center text-caption">
+          <router-link to="/forgot-password">{{ t("login.forgot") }}</router-link>
+        </div>
+        <div class="text-center text-caption">
           {{ t("login.noAccount") }}
           <router-link to="/register">{{ t("login.register") }}</router-link>
         </div>

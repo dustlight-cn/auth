@@ -57,6 +57,45 @@ impl Store {
         Ok(())
     }
 
+    pub async fn set_text(&self, key: String, value: &str, ttl_ms: i64) -> Result<()> {
+        let mut conn = self.client();
+        if ttl_ms > 0 {
+            redis::cmd("SET")
+                .arg(key)
+                .arg(value)
+                .arg("PX")
+                .arg(ttl_ms)
+                .query_async::<()>(&mut conn)
+                .await?;
+        } else {
+            redis::cmd("SET").arg(key).arg(value).query_async::<()>(&mut conn).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn get_text(&self, key: String) -> Result<Option<String>> {
+        let mut conn = self.client();
+        Ok(conn.get(key).await?)
+    }
+
+    pub async fn del_key(&self, key: String) -> Result<()> {
+        self.del(key).await
+    }
+
+    /// Increment a counter, setting the TTL on first use. Returns the new value.
+    pub async fn incr_with_ttl(&self, key: String, ttl_ms: i64) -> Result<i64> {
+        let mut conn = self.client();
+        let count: i64 = redis::cmd("INCR").arg(&key).query_async(&mut conn).await?;
+        if count == 1 && ttl_ms > 0 {
+            let _: i64 = redis::cmd("PEXPIRE")
+                .arg(&key)
+                .arg(ttl_ms)
+                .query_async(&mut conn)
+                .await?;
+        }
+        Ok(count)
+    }
+
     pub async fn store_access(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
         self.set_json(format!("v2:access:{}", record.access_token), record, ttl_ms).await
     }

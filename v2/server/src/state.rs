@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use crate::config::Config;
 use crate::ids::IdGenerator;
 use crate::jwt::Jwt;
+use crate::mail::Mailer;
 use crate::store::Store;
 
 pub struct AppState {
@@ -14,6 +15,7 @@ pub struct AppState {
     pub db: PgPool,
     pub store: Store,
     pub jwt: Jwt,
+    pub mailer: Mailer,
     pub ids: IdGenerator,
     pub started_at: i64,
 }
@@ -36,11 +38,13 @@ impl AppState {
         let jwt = Jwt::new(&cfg.jwt.signing_key, &cfg.jwt.verifier_key)
             .map_err(|e| format!("cannot initialise jwt keys: {e}"))?;
         let ids = IdGenerator::new(None, None, None, "0123456789", 6);
+        let mailer = Mailer::new(cfg.mail.clone());
         Ok(Arc::new(Self {
             cfg: Arc::new(cfg),
             db: pool,
             store: Store::new(redis),
             jwt,
+            mailer,
             ids,
             started_at: chrono::Utc::now().timestamp_millis(),
         }))

@@ -25,7 +25,14 @@
           <q-card-section class="text-subtitle1">{{ t("account.profile") }}</q-card-section>
           <q-card-section class="q-gutter-md">
             <q-input v-model="profile.display_name" :label="t('account.displayName')" filled dense />
-            <q-input v-model="profile.email" :label="t('account.email')" filled dense />
+            <q-input v-model="profile.email" :label="t('account.email')" filled dense>
+              <template #append>
+                <q-badge v-if="session.user?.email && !session.user?.email_verified" color="orange" :label="t('account.unverified')" />
+              </template>
+            </q-input>
+            <div v-if="session.user?.email && !session.user?.email_verified" class="row items-center q-gutter-sm">
+              <q-btn flat dense no-caps color="primary" :label="t('account.verifyEmail')" @click="startVerify" />
+            </div>
           </q-card-section>
           <q-card-actions align="right">
             <q-btn color="primary" unelevated :label="t('common.save')" :loading="busyProfile" @click="saveProfile" />
@@ -63,13 +70,27 @@
         </q-card>
       </div>
     </div>
+    <q-dialog v-model="verifyDialog">
+      <q-card style="min-width: 380px">
+        <q-card-section class="text-h6">{{ t("account.verifyTitle") }}</q-card-section>
+        <q-card-section class="q-gutter-md">
+          <div class="text-caption text-grey-7">{{ profile.email }}</div>
+          <q-input v-model="verifyCode" :label="t('account.codeLabel')" filled dense autofocus />
+          <div v-if="devCode" class="text-caption text-orange-9">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat :label="t('common.cancel')" v-close-popup />
+          <q-btn color="primary" unelevated :label="t('account.verify')" :loading="busyVerify" @click="doVerify" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { Notify } from "quasar";
-import { del, get, patch, put, upload } from "../api";
+import { del, get, patch, post, put, upload } from "../api";
 import { refreshMe, session } from "../auth";
 import { t } from "../i18n";
 
@@ -85,6 +106,10 @@ const profile = reactive({ display_name: "", email: "" });
 const password = reactive({ old_password: "", new_password: "" });
 const sessions = ref<SessionInfo[]>([]);
 const busyProfile = ref(false);
+const verifyDialog = ref(false);
+const verifyCode = ref("");
+const devCode = ref("");
+const busyVerify = ref(false);
 const busyPassword = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 const avatarVersion = ref(Date.now());
@@ -144,6 +169,35 @@ async function saveProfile() {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
     busyProfile.value = false;
+  }
+}
+
+async function startVerify() {
+  if (!profile.email.trim()) {
+    Notify.create({ type: "warning", message: t("account.email") });
+    return;
+  }
+  try {
+    await patch("/v2/me", { display_name: profile.display_name.trim(), email: profile.email.trim() });
+    const result = await post<{ sent: boolean; code?: string }>("/v2/auth/email/code", { email: profile.email.trim() });
+    devCode.value = result.code ?? "";
+    verifyDialog.value = true;
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
+
+async function doVerify() {
+  busyVerify.value = true;
+  try {
+    await post("/v2/auth/email/verify", { code: verifyCode.value.trim() });
+    await refreshMe();
+    verifyDialog.value = false;
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  } finally {
+    busyVerify.value = false;
   }
 }
 

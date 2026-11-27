@@ -3,6 +3,13 @@
 # Images are built with v2/deploy/k8s/build-images.sh (kaniko) and imported into the node
 # containerd store, hence imagePullPolicy: Never. When GitLab CI is enabled, replace the image
 # names with $CI_REGISTRY_IMAGE and use the default pull policy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: auth-data, namespace: agent}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: auth-server-v2, namespace: agent, labels: {app: auth-server-v2}}
@@ -14,6 +21,12 @@ spec:
     metadata: {labels: {app: auth-server-v2}}
     spec:
       nodeSelector: {kubernetes.io/hostname: node-3}
+      initContainers:
+        # the server runs as uid 10001; the volume is created by root
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown -R 10001:10001 /data && chmod 750 /data"]
+          volumeMounts: [{name: data, mountPath: /data}]
       containers:
         - name: server
           image: auth/server:v2-dev
@@ -22,10 +35,16 @@ spec:
             - {name: DATABASE_URL, value: "postgres://auth:auth@postgres:5432/auth_v2"}
             - {name: REDIS_URL, value: "redis://redis:6379/1"}
             - {name: RUST_LOG, value: "info,auth_server=info"}
+            # dev/test only: return email/password codes in the API response instead of sending mail
+            - {name: AUTH_MAIL_MODE, value: "log"}
+            - {name: AUTH_DEV_EXPOSE_CODES, value: "1"}
           ports: [{containerPort: 8080}]
           readinessProbe: {httpGet: {path: /jwks, port: 8080}, initialDelaySeconds: 2}
           livenessProbe: {httpGet: {path: /jwks, port: 8080}, initialDelaySeconds: 30, periodSeconds: 30}
           resources: {requests: {cpu: 50m, memory: 96Mi}, limits: {cpu: "1", memory: 512Mi}}
+          volumeMounts: [{name: data, mountPath: /app/data}]
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: auth-data}}
 ---
 apiVersion: v1
 kind: Service

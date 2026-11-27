@@ -1,5 +1,6 @@
 # Auth v2 configuration. Environment overrides: DATABASE_URL, REDIS_URL, SERVER_HOST,
-# SERVER_PORT, AUTH_PUBLIC_URL, OIDC_ISSUER, JWT_SIGNING_KEY, JWT_VERIFIER_KEY, STORAGE_ROOT, RUST_LOG.
+# SERVER_PORT, AUTH_PUBLIC_URL, OIDC_ISSUER, JWT_SIGNING_KEY, JWT_VERIFIER_KEY, STORAGE_ROOT,
+# AUTH_MAIL_MODE, AUTH_DEV_EXPOSE_CODES, RUST_LOG.
 
 server:
   host: "0.0.0.0"
@@ -36,6 +37,21 @@ token:
   code_ttl: 300
   authorize_ttl: 900
   rotate_refresh: true
+
+mail:
+  # log = write the message to the server log (development), smtp = really send it
+  mode: "log"
+  from: "Auth <no-reply@example.com>"
+  smtp_host: ""
+  smtp_port: 587
+  smtp_username: ""
+  smtp_password: ""
+  starttls: true
+
+codes:
+  ttl: 900                   # 15 minutes
+  dev_expose: false          # return codes in the response (development only!)
+  per_hour: 5
 
 rules:
   username: "^[a-zA-Z][-_a-zA-Z0-9]{2,31}$"

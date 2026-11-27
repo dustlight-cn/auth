@@ -8,6 +8,7 @@ pub mod db;
 pub mod error;
 pub mod ids;
 pub mod jwt;
+pub mod mail;
 pub mod models;
 pub mod oauth;
 pub mod repo;

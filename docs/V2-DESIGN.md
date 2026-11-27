@@ -155,9 +155,22 @@ GET    /v2/audit-logs?group_id=&action=
 - 实测：`tests/admin_files.py` 16/16、`tests/smoke.py` 40/40、CDP 6 个页面（含两个管理页）全部 200。
 - 已知限制：上传文件目前落在容器内 `/app/data`（重建 Pod 会丢），接对象存储或在 Deployment 挂卷即可解决。
 
+### 密码重置 / 邮箱验证（已完成）
+
+- `POST /v2/auth/password/forgot` → 一次性验证码（Redis，15 分钟，每小时 5 次限流，
+  不存在也返回 `{sent:true}` 防止账号探测）；
+- `POST /v2/auth/password/reset` → 校验码（错 10 次锁定）+ 改密 + **踢掉全部会话**；
+- `POST /v2/auth/email/code` + `POST /v2/auth/email/verify` → 改邮箱并置 `email_verified`；
+- 邮件：`mail.mode = log | smtp`（log 模式写日志，集群内自洽；SMTP 用 lettre + rustls）；
+  `codes.dev_expose` 可让接口直接返回验证码（**仅限开发/测试**）；
+- 前端：登录页「忘记密码？」、找回密码页、重置密码页、我的账号里「验证邮箱」弹窗；
+- 实测：`tests/password_reset.py` 13/13，CDP 三个页面渲染正常、忘记密码流程点击后 200；
+- 上传文件持久化：新增 `auth-data` PVC + initContainer 修正 uid 10001 权限，
+  **删 Pod 后头像仍可访问（实测 200）**。
+
 下一步：
 
-1. 密码重置 / 邮箱验证 / 图形验证码（v1 有，v2 尚未做）；
+1. 图形验证码（v1 有，v2 尚未做，可先保留 `CAPTCHA_ENABLED=false`）；
 3. GitLab CI 接通（需要地址/项目/runner），之后改为从 registry 拉镜像；
 4. 前端细节：错误码文案映射、移动端导航、表单校验提示；
 5. v2.1 评估：应用级自定义角色（`app_roles`）、每组织独立 issuer。

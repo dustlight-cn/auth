@@ -27,6 +27,7 @@ pub mod code {
     pub const PASSWORD_INVALID: i32 = 1003;
     pub const PHONE_INVALID: i32 = 1004;
     pub const CODE_INVALID: i32 = 1005;
+    pub const TOO_MANY_REQUESTS: i32 = 9000;
 
     pub const RESOURCE_NOT_FOUND: i32 = 2000;
     pub const EMAIL_NOT_FOUND: i32 = 2001;
@@ -88,6 +89,7 @@ pub fn code_message(code: i32) -> &'static str {
         PASSWORD_INVALID => "Password invalid",
         PHONE_INVALID => "Phone invalid",
         CODE_INVALID => "Code invalid",
+        TOO_MANY_REQUESTS => "Too many requests",
         RESOURCE_NOT_FOUND => "Resource not found",
         EMAIL_NOT_FOUND => "Email not found",
         USER_NOT_FOUND => "User not found",
@@ -229,6 +231,7 @@ impl ApiError {
             2 => StatusCode::FORBIDDEN,
             2000..=2999 => StatusCode::NOT_FOUND,
             3000..=3999 => StatusCode::CONFLICT,
+            9000 => StatusCode::TOO_MANY_REQUESTS,
             _ => StatusCode::BAD_REQUEST,
         }
     }

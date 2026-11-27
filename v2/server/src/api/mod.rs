@@ -6,6 +6,7 @@ pub mod auth;
 pub mod files;
 pub mod groups;
 pub mod me;
+pub mod password;
 
 use std::collections::BTreeMap;
 
@@ -144,6 +145,10 @@ pub fn router(state: SharedState) -> Router {
         .route("/v2/auth/register", post(auth::register))
         .route("/v2/auth/login", post(auth::login))
         .route("/v2/auth/logout", post(auth::logout))
+        .route("/v2/auth/password/forgot", post(password::forgot_password))
+        .route("/v2/auth/password/reset", post(password::reset_password))
+        .route("/v2/auth/email/code", post(password::request_email_code))
+        .route("/v2/auth/email/verify", post(password::verify_email))
         // ------------------------------------------------------------ me
         .route("/v2/me", get(me::get_me).patch(me::patch_me))
         .route("/v2/me/password", put(me::change_password))

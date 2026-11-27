@@ -56,6 +56,8 @@ pub struct Config {
     pub oidc: OidcConfig,
     pub storage: StorageConfig,
     pub token: TokenConfig,
+    pub mail: MailConfig,
+    pub codes: CodeConfig,
     pub rules: RuleConfig,
     pub log: LogConfig,
 }
@@ -70,6 +72,8 @@ impl Default for Config {
             oidc: OidcConfig::default(),
             storage: StorageConfig::default(),
             token: TokenConfig::default(),
+            mail: MailConfig::default(),
+            codes: CodeConfig::default(),
             rules: RuleConfig::default(),
             log: LogConfig::default(),
         }
@@ -207,6 +211,49 @@ impl Default for TokenConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct MailConfig {
+    /// `log` writes messages to the server log (development), `smtp` actually sends them.
+    pub mode: String,
+    pub from: String,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_username: String,
+    pub smtp_password: String,
+    pub starttls: bool,
+}
+
+impl Default for MailConfig {
+    fn default() -> Self {
+        Self {
+            mode: "log".into(),
+            from: "Auth <no-reply@example.com>".into(),
+            smtp_host: String::new(),
+            smtp_port: 587,
+            smtp_username: String::new(),
+            smtp_password: String::new(),
+            starttls: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CodeConfig {
+    pub ttl: i64,
+    /// Return verification codes in API responses (development only!).
+    pub dev_expose: bool,
+    /// How many codes may be requested per hour for the same address.
+    pub per_hour: i64,
+}
+
+impl Default for CodeConfig {
+    fn default() -> Self {
+        Self { ttl: 900, dev_expose: false, per_hour: 5 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RuleConfig {
     pub username: String,
     pub email: String,
@@ -284,6 +331,8 @@ impl Config {
         if let Some(v) = env("JWT_VERIFIER_KEY") { self.jwt.verifier_key = read_or_value(&v); }
         if let Some(v) = env("STORAGE_ROOT") { self.storage.root = v; }
         if let Some(v) = env("RUST_LOG") { self.log.level = v; }
+        if let Some(v) = env("AUTH_MAIL_MODE") { self.mail.mode = v; }
+        if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") { self.codes.dev_expose = v == "1" || v == "true"; }
     }
 }
 

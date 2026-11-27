@@ -7,6 +7,8 @@ export const router = createRouter({
   routes: [
     { path: "/login", name: "login", component: () => import("./pages/Login.vue") },
     { path: "/register", name: "register", component: () => import("./pages/Register.vue") },
+    { path: "/forgot-password", name: "forgot-password", component: () => import("./pages/ForgotPassword.vue") },
+    { path: "/reset-password", name: "reset-password", component: () => import("./pages/ResetPassword.vue") },
     {
       path: "/",
       component: MainLayout,
@@ -26,7 +28,7 @@ export const router = createRouter({
 });
 
 router.beforeEach((to) => {
-  const publicPages = ["login", "register"];
+  const publicPages = ["login", "register", "forgot-password", "reset-password"];
   if (!publicPages.includes(String(to.name)) && !isSignedIn()) {
     return { name: "login", query: { redirect: to.fullPath } };
   }
