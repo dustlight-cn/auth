@@ -519,7 +519,7 @@ pub async fn remove_members(db: &PgPool, cid: &str, uids: &[i64]) -> Result<bool
 }
 
 pub async fn is_owner(db: &PgPool, cid: &str, uid: i64) -> Result<bool> {
-    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM clients WHERE cid = $1 AND uid = $2")
+    let found: Option<i64> = sqlx::query_scalar("SELECT 1::bigint FROM clients WHERE cid = $1 AND uid = $2")
         .bind(cid)
         .bind(uid)
         .fetch_optional(db)
@@ -529,8 +529,8 @@ pub async fn is_owner(db: &PgPool, cid: &str, uid: i64) -> Result<bool> {
 
 pub async fn is_owner_or_member(db: &PgPool, cid: &str, uid: i64) -> Result<bool> {
     let found: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM clients WHERE cid = $1 AND uid = $2 \
-         UNION SELECT 1 FROM client_members WHERE cid = $1 AND uid = $2 LIMIT 1",
+        "SELECT 1::bigint FROM clients WHERE cid = $1 AND uid = $2 \
+         UNION SELECT 1::bigint FROM client_members WHERE cid = $1 AND uid = $2 LIMIT 1",
     )
     .bind(cid)
     .bind(uid)

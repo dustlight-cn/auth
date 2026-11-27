@@ -209,8 +209,13 @@ impl ApiError {
         Self::details(code::CODE_INVALID, details)
     }
 
+    /// Unexpected server-side failure: the legacy `ExceptionController` answered these
+    /// through its `Throwable` handler with HTTP 500 and `code = 0`.
     pub fn internal(details: impl Into<String>) -> Self {
-        Self::details(code::UNKNOWN, details)
+        Self {
+            status_override: Some(500),
+            ..Self::details(code::UNKNOWN, details)
+        }
     }
 
     /// HTTP status derived from the error code, mirroring `ExceptionController#onErrorException`.

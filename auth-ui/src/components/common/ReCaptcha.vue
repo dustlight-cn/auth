@@ -1,9 +1,9 @@
 <template>
-  <vue-recaptcha ref="vueRecaptcha"
+  <vue-recaptcha v-if="sitekey" ref="vueRecaptcha"
                  @verify="emitVerify"
                  @error="emitError"
                  @expired="emitExpired"
-                 :sitekey="$cfg.recaptchaKey">
+                 :sitekey="sitekey">
     <button hidden/>
   </vue-recaptcha>
 </template>
@@ -24,12 +24,28 @@ export default {
       callback: null
     }
   },
+  computed: {
+    sitekey() {
+      // Without a site key (e.g. captcha disabled on the server) the widget is not rendered
+      // and an empty token is emitted, so the API keeps working in offline/private networks.
+      return this.$cfg.recaptchaKey;
+    }
+  },
   methods: {
     reload() {
+      if (!this.sitekey) {
+        this.$emit('input', "");
+        return;
+      }
       this.$emit('input', null);
       this.$refs.vueRecaptcha.reset();
     },
     execute(callback) {
+      if (!this.sitekey) {
+        this.$emit('input', "");
+        callback("");
+        return;
+      }
       this.callback = (callback);
       this.$refs.vueRecaptcha.execute();
     },
@@ -51,6 +67,8 @@ export default {
   }, mounted() {
     this.$on("execute", this.execute);
     this.$on("reload", this.reload);
+    if (!this.sitekey)
+      this.$emit('input', "");
   },
   meta: {
     // JS标记

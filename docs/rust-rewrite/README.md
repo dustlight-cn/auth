@@ -52,6 +52,11 @@ CAPTCHA_ENABLED=true \
 cd rust
 cargo test                       # 单元测试（时间/ID 序列化等）
 cargo check --all-targets
+
+# 接口兼容性 / 验证码流程 / 冒烟（在能访问 auth-server 的环境里跑）
+python3 tests/api_compat.py      # 109 项：覆盖前端会发的全部请求 + CORS + 文档端点
+python3 tests/code_flows.py      # 注册 / 重置密码 / 换绑手机号的验证码闭环
+python3 tests/e2e_smoke.py       # 35 项：四种 grant、PKCE、JWT、userinfo、分页、错误体
 ```
 
 集成/端到端测试脚本保存在仓库外的部署环境里（见 `docs/rust-rewrite/E2E.md` 说明的做法）：

@@ -34,8 +34,8 @@ export interface Config {
 
 const config = {
   dev: {
-    host: ".",
-    recaptchaKey: "6Lcp1xAaAAAAAEp6YI3vE4rLG5Ehgj4EeMip04er",
+    host: process.env.API_HOST != null ? process.env.API_HOST : ".",
+    recaptchaKey: process.env.RECAPTCHA_KEY != null ? (process.env.RECAPTCHA_KEY || undefined) : "6Lcp1xAaAAAAAEp6YI3vE4rLG5Ehgj4EeMip04er",
     pattern: {
       username: /^[a-zA-Z]([-_a-zA-Z0-9]{5,19})$/,
       email: /^\S+@\S+$/,
@@ -48,8 +48,8 @@ const config = {
     pkg: pkg
   },
   prod: {
-    host: "https://api.dustlight.cn",
-    recaptchaKey: "6Lcp1xAaAAAAAEp6YI3vE4rLG5Ehgj4EeMip04er",
+    host: process.env.API_HOST != null ? process.env.API_HOST : "https://api.dustlight.cn",
+    recaptchaKey: process.env.RECAPTCHA_KEY != null ? (process.env.RECAPTCHA_KEY || undefined) : "6Lcp1xAaAAAAAEp6YI3vE4rLG5Ehgj4EeMip04er",
     pattern: {
       username: /^[a-zA-Z]([-_a-zA-Z0-9]{5,19})$/,
       email: /^\S+@\S+$/,
