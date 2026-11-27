@@ -1,29 +1,29 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="text-h5">{{ t("settings.platformTitle") }}</div>
-    <div class="text-caption text-grey-7 q-mb-md">{{ t("settings.platformSubtitle") }}</div>
+  <div>
+    <div class="page-head"><div class="page-head__main"><div class="page-head__sub">{{ t("settings.platformSubtitle") }}</div></div></div>
 
-    <q-card v-if="loaded" flat bordered style="max-width: 640px">
-      <q-card-section class="q-gutter-md">
-        <q-input v-model="form.site_name" :label="t('settings.siteName')" filled dense />
-        <q-toggle v-model="form.allow_registration" :label="t('settings.allowRegistration')" />
-        <q-toggle v-model="form.captcha_enabled" :label="t('settings.captchaEnabled')" />
-        <q-input
-          v-model.number="form.password_min_length"
-          :label="t('settings.passwordMinLength')"
-          type="number"
-          filled
-          dense
-          :min="6"
-          :max="72"
-        />
-      </q-card-section>
-      <q-card-actions align="right">
-        <q-btn color="primary" unelevated :label="t('common.save')" :loading="busy" @click="save" />
-      </q-card-actions>
-    </q-card>
-    <div v-else class="row justify-center q-pa-lg"><q-spinner color="primary" size="32px" /></div>
-  </q-page>
+    <div class="card" style="max-width: 640px">
+      <div class="card__head"><div><div class="card__title">{{ t("settings.platformTitle") }}</div><div class="card__desc">{{ t("settings.platformHint") }}</div></div></div>
+      <div v-if="!loaded" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+      <div v-else class="card__body field__grid">
+        <div class="field"><div class="field__label">{{ t("settings.siteName") }}</div><input v-model="form.site_name" class="input" /></div>
+        <div class="field">
+          <div class="row items-center" style="gap: 12px">
+            <div style="flex: 1"><div class="row__title">{{ t("settings.allowRegistration") }}</div><div class="row__meta">{{ t("settings.allowRegistrationHint") }}</div></div>
+            <q-toggle v-model="form.allow_registration" dense />
+          </div>
+        </div>
+        <div class="field">
+          <div class="row items-center" style="gap: 12px">
+            <div style="flex: 1"><div class="row__title">{{ t("settings.captchaEnabled") }}</div><div class="row__meta">{{ t("settings.captchaHint") }}</div></div>
+            <q-toggle v-model="form.captcha_enabled" dense />
+          </div>
+        </div>
+        <div class="field" style="max-width: 220px"><div class="field__label">{{ t("settings.passwordMinLength") }}</div><input v-model.number="form.password_min_length" class="input" type="number" min="6" max="72" /></div>
+      </div>
+      <div class="card__foot"><button class="btn btn--primary" :disabled="busy" @click="save">{{ t("common.save") }}</button></div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -42,17 +42,11 @@ interface Settings {
 
 const loaded = ref(false);
 const busy = ref(false);
-const form = reactive<Settings>({
-  site_name: "",
-  allow_registration: true,
-  captcha_enabled: false,
-  password_min_length: 8,
-});
+const form = reactive<Settings>({ site_name: "", allow_registration: true, captcha_enabled: false, password_min_length: 8 });
 
 async function load() {
   try {
-    const settings = await get<Settings>("/v2/admin/settings");
-    Object.assign(form, settings);
+    Object.assign(form, await get<Settings>("/v2/admin/settings"));
     loaded.value = true;
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });

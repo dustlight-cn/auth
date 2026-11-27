@@ -1,90 +1,99 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="text-h5">{{ t("account.title") }}</div>
-    <div class="text-caption text-grey-7 q-mb-md">@{{ session.user?.username }}</div>
+  <div>
+    <div class="page-head">
+      <div class="page-head__main"><div class="page-head__sub">{{ t("page.accountSub") }}</div></div>
+    </div>
 
-    <q-card flat bordered class="q-mb-md" style="max-width: 720px">
-      <q-card-section class="row items-center">
-        <q-avatar size="72px" color="primary" text-color="white">
-          <img v-if="avatarUrl" :src="avatarUrl" />
-          <span v-else>{{ initial }}</span>
-        </q-avatar>
-        <div class="q-ml-md col">
-          <div class="text-subtitle1">{{ t("account.avatar") }}</div>
-          <div class="text-caption text-grey-7">{{ t("account.avatarHint") }}</div>
-        </div>
-        <q-btn flat no-caps color="primary" :label="t('account.upload')" @click="fileInput?.click()" />
-        <q-btn v-if="avatarUrl" flat no-caps color="negative" :label="t('account.remove')" @click="removeAvatar" />
-        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onAvatar" />
-      </q-card-section>
-    </q-card>
+    <div class="card q-mb-lg" style="display: flex; align-items: center; gap: 18px; padding: 20px">
+      <q-avatar size="64px" style="background: var(--brand-50); color: var(--brand-700); font-weight: 700; font-size: 22px">
+        <img v-if="avatarUrl" :src="avatarUrl" />
+        <span v-else>{{ initial }}</span>
+      </q-avatar>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 16px; font-weight: 700">{{ session.user?.display_name || session.user?.username }}</div>
+        <div class="row__meta">@{{ session.user?.username }}<span v-if="session.user?.is_platform_admin"> · {{ t("admin.users.admin") }}</span></div>
+      </div>
+      <button class="btn btn--secondary" @click="fileInput?.click()">{{ t("account.upload") }}</button>
+      <button v-if="avatarUrl" class="btn btn--ghost" @click="removeAvatar">{{ t("account.remove") }}</button>
+      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onAvatar" />
+    </div>
 
-    <div class="row q-col-gutter-md">
-      <div class="col-12 col-md-6">
-        <q-card flat bordered>
-          <q-card-section class="text-subtitle1">{{ t("account.profile") }}</q-card-section>
-          <q-card-section class="q-gutter-md">
-            <q-input v-model="profile.display_name" :label="t('account.displayName')" filled dense />
-            <q-input v-model="profile.email" :label="t('account.email')" filled dense>
-              <template #append>
-                <q-badge v-if="session.user?.email && !session.user?.email_verified" color="orange" :label="t('account.unverified')" />
-              </template>
-            </q-input>
-            <div v-if="session.user?.email && !session.user?.email_verified" class="row items-center q-gutter-sm">
-              <q-btn flat dense no-caps color="primary" :label="t('account.verifyEmail')" @click="startVerify" />
+    <div class="two-col">
+      <div>
+        <div class="card">
+          <div class="card__head"><div><div class="card__title">{{ t("account.profile") }}</div><div class="card__desc">{{ t("account.profileHint") }}</div></div></div>
+          <div class="card__body field__grid">
+            <div class="field">
+              <div class="field__label">{{ t("account.displayName") }}</div>
+              <input v-model="profile.display_name" class="input" />
             </div>
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn color="primary" unelevated :label="t('common.save')" :loading="busyProfile" @click="saveProfile" />
-          </q-card-actions>
-        </q-card>
+            <div class="field">
+              <div class="field__label">{{ t("account.email") }}</div>
+              <div class="row no-wrap items-center" style="gap: 8px">
+                <input v-model="profile.email" class="input" />
+                <span v-if="session.user?.email" class="chip" :class="session.user.email_verified ? 'chip--success' : 'chip--warning'">
+                  {{ t(session.user.email_verified ? "account.verified" : "account.unverified") }}
+                </span>
+              </div>
+            </div>
+            <div v-if="session.user?.email && !session.user?.email_verified">
+              <button class="btn btn--secondary" @click="startVerify">{{ t("account.verifyEmail") }}</button>
+            </div>
+          </div>
+          <div class="card__foot">
+            <button class="btn btn--primary" :disabled="busyProfile" @click="saveProfile">{{ t("common.save") }}</button>
+          </div>
+        </div>
       </div>
 
-      <div class="col-12 col-md-6">
-        <q-card flat bordered>
-          <q-card-section class="text-subtitle1">{{ t("account.password") }}</q-card-section>
-          <q-card-section class="q-gutter-md">
-            <q-input v-model="password.old_password" :label="t('account.oldPassword')" type="password" filled dense />
-            <q-input v-model="password.new_password" :label="t('account.newPassword')" type="password" filled dense />
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn color="primary" unelevated :label="t('common.save')" :loading="busyPassword" @click="savePassword" />
-          </q-card-actions>
-        </q-card>
+      <div>
+        <div class="card">
+          <div class="card__head"><div><div class="card__title">{{ t("account.password") }}</div><div class="card__desc">{{ t("account.passwordHint") }}</div></div></div>
+          <div class="card__body field__grid">
+            <div class="field"><div class="field__label">{{ t("account.oldPassword") }}</div><input v-model="password.old_password" class="input" type="password" /></div>
+            <div class="field"><div class="field__label">{{ t("account.newPassword") }}</div><input v-model="password.new_password" class="input" type="password" /></div>
+          </div>
+          <div class="card__foot">
+            <button class="btn btn--primary" :disabled="busyPassword" @click="savePassword">{{ t("common.save") }}</button>
+          </div>
+        </div>
       </div>
 
-      <div class="col-12">
-        <q-card flat bordered>
-          <q-card-section class="text-subtitle1">{{ t("account.sessions") }}</q-card-section>
-          <q-list separator>
-            <q-item v-for="item in sessions" :key="item.sid">
-              <q-item-section>
-                <q-item-label>{{ item.client_id }} <q-badge v-if="item.current" color="primary" :label="t('account.current')" /></q-item-label>
-                <q-item-label caption>{{ item.ip || "-" }} · {{ item.user_agent || "-" }}</q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <q-btn v-if="!item.current" flat dense color="negative" :label="t('account.revokeSession')" @click="revokeSession(item)" />
-              </q-item-section>
-            </q-item>
-          </q-list>
-        </q-card>
+      <div style="grid-column: 1 / -1">
+        <div class="card">
+          <div class="card__head"><div><div class="card__title">{{ t("account.sessions") }}</div><div class="card__desc">{{ t("account.sessionsHint") }}</div></div></div>
+          <div class="rows">
+            <div v-for="item in sessions" :key="item.sid" class="row">
+              <div class="row__avatar" style="background: #f3f4f6; color: var(--ink-500)"><q-icon name="devices" size="17px" /></div>
+              <div class="row__main">
+                <div class="row__title">{{ item.client_id }}
+                  <span v-if="item.current" class="chip chip--success" style="margin-left: 6px">{{ t("account.current") }}</span>
+                </div>
+                <div class="row__meta">{{ item.ip || "-" }} · {{ item.user_agent || "-" }}</div>
+              </div>
+              <div class="row__side">
+                <button v-if="!item.current" class="btn btn--ghost" @click="revokeSession(item)">{{ t("account.revokeSession") }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
+
     <q-dialog v-model="verifyDialog">
-      <q-card style="min-width: 380px">
-        <q-card-section class="text-h6">{{ t("account.verifyTitle") }}</q-card-section>
-        <q-card-section class="q-gutter-md">
-          <div class="text-caption text-grey-7">{{ profile.email }}</div>
-          <q-input v-model="verifyCode" :label="t('account.codeLabel')" filled dense autofocus />
-          <div v-if="devCode" class="text-caption text-orange-9">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
+      <q-card style="width: 380px; max-width: 94vw">
+        <div class="card__head" style="border: 0"><div><div class="card__title">{{ t("account.verifyTitle") }}</div><div class="card__desc">{{ profile.email }}</div></div></div>
+        <q-card-section style="padding: 20px" class="q-gutter-md">
+          <div class="field"><div class="field__label">{{ t("account.codeLabel") }}</div><input v-model="verifyCode" class="input" inputmode="numeric" /></div>
+          <div v-if="devCode" class="field__hint">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
         </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" v-close-popup />
-          <q-btn color="primary" unelevated :label="t('account.verify')" :loading="busyVerify" @click="doVerify" />
+        <q-card-actions style="padding: 12px 20px 18px" align="right">
+          <button class="btn btn--secondary" @click="verifyDialog = false">{{ t("common.cancel") }}</button>
+          <button class="btn btn--primary" :disabled="busyVerify" @click="doVerify">{{ t("account.verify") }}</button>
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -106,15 +115,29 @@ const profile = reactive({ display_name: "", email: "" });
 const password = reactive({ old_password: "", new_password: "" });
 const sessions = ref<SessionInfo[]>([]);
 const busyProfile = ref(false);
+const busyPassword = ref(false);
 const verifyDialog = ref(false);
 const verifyCode = ref("");
 const devCode = ref("");
 const busyVerify = ref(false);
-const busyPassword = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 const avatarVersion = ref(Date.now());
 const avatarUrl = computed(() => (session.user?.avatar ? `${session.user.avatar}?v=${avatarVersion.value}` : null));
 const initial = computed(() => (session.user?.display_name || session.user?.username || "?").slice(0, 1).toUpperCase());
+
+async function loadSessions() {
+  try {
+    sessions.value = await get<SessionInfo[]>("/v2/me/sessions");
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
+
+onMounted(() => {
+  profile.display_name = session.user?.display_name ?? "";
+  profile.email = session.user?.email ?? "";
+  loadSessions();
+});
 
 async function onAvatar(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -142,41 +165,8 @@ async function removeAvatar() {
   }
 }
 
-async function loadSessions() {
-  try {
-    sessions.value = await get<SessionInfo[]>("/v2/me/sessions");
-  } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
-  }
-}
-
-onMounted(() => {
-  profile.display_name = session.user?.display_name ?? "";
-  profile.email = "";
-  loadSessions();
-});
-
-async function saveProfile() {
-  busyProfile.value = true;
-  try {
-    await patch("/v2/me", {
-      display_name: profile.display_name.trim(),
-      email: profile.email.trim() || null,
-    });
-    await refreshMe();
-    Notify.create({ type: "positive", message: t("msg.saved") });
-  } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
-  } finally {
-    busyProfile.value = false;
-  }
-}
-
 async function startVerify() {
-  if (!profile.email.trim()) {
-    Notify.create({ type: "warning", message: t("account.email") });
-    return;
-  }
+  if (!profile.email.trim()) return;
   try {
     await patch("/v2/me", { display_name: profile.display_name.trim(), email: profile.email.trim() });
     const result = await post<{ sent: boolean; code?: string }>("/v2/auth/email/code", { email: profile.email.trim() });
@@ -198,6 +188,19 @@ async function doVerify() {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
     busyVerify.value = false;
+  }
+}
+
+async function saveProfile() {
+  busyProfile.value = true;
+  try {
+    await patch("/v2/me", { display_name: profile.display_name.trim(), email: profile.email.trim() || null });
+    await refreshMe();
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  } finally {
+    busyProfile.value = false;
   }
 }
 

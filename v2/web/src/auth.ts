@@ -25,6 +25,8 @@ export interface LoginResponse {
   user: CurrentUser;
 }
 
+export const ui = reactive({ createGroupOpen: false });
+
 export const publicConfig = reactive({
   loaded: false,
   site_name: "Dustlight Auth",

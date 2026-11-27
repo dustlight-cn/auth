@@ -1,48 +1,48 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
-      <div>
-        <div class="text-h5">{{ t("admin.users.title") }}</div>
-        <div class="text-caption text-grey-7">{{ t("admin.users.subtitle") }}</div>
+  <div>
+    <div class="page-head">
+      <div class="page-head__main"><div class="page-head__sub">{{ t("admin.users.subtitle") }}</div></div>
+      <div class="page-head__actions">
+        <div class="search">
+          <q-icon name="search" size="16px" />
+          <input v-model="query" class="search__input" :placeholder="t('admin.users.search')" @keyup.enter="load" />
+        </div>
       </div>
-      <q-space />
-      <q-input v-model="query" dense filled :placeholder="t('admin.users.search')" style="width: 280px" @keyup.enter="load">
-        <template #prepend><q-icon name="search" /></template>
-      </q-input>
     </div>
 
-    <q-card flat bordered>
-      <q-list separator>
-        <q-item v-if="loading"><q-item-section><q-spinner /></q-item-section></q-item>
-        <q-item v-for="user in users" :key="user.uid">
-          <q-item-section avatar>
-            <q-avatar color="primary" text-color="white"><img v-if="user.avatar" :src="user.avatar" /></q-avatar>
-          </q-item-section>
-          <q-item-section>
-            <q-item-label>
-              {{ user.display_name }} <span class="text-grey-7">@{{ user.username }}</span>
-              <q-badge v-if="user.is_platform_admin" color="primary" class="q-ml-sm" :label="t('admin.users.admin')" />
-            </q-item-label>
-            <q-item-label caption>{{ user.email || "—" }} · uid {{ user.uid }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <q-badge :color="user.status === 0 ? 'green-6' : 'grey-6'" :label="t(user.status === 0 ? 'admin.users.active' : 'admin.users.disabled')" />
-          </q-item-section>
-          <q-item-section side>
-            <q-btn flat dense no-caps :color="user.status === 0 ? 'negative' : 'primary'"
-                   :label="t(user.status === 0 ? 'admin.users.ban' : 'admin.users.unban')"
-                   @click="toggle(user)" />
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-card>
-  </q-page>
+    <div class="card">
+      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+      <div v-else class="rows">
+        <div v-for="user in users" :key="user.uid" class="row">
+          <div class="row__avatar">
+            <img v-if="user.avatar" :src="user.avatar" />
+            <span v-else>{{ (user.display_name || user.username).slice(0, 1).toUpperCase() }}</span>
+          </div>
+          <div class="row__main">
+            <div class="row__title">
+              {{ user.display_name }}
+              <span class="row__meta" style="font-weight: 400">@{{ user.username }}</span>
+              <span v-if="user.is_platform_admin" class="chip chip--brand" style="margin-left: 6px">{{ t("admin.users.admin") }}</span>
+            </div>
+            <div class="row__meta">{{ user.email || "—" }} · uid {{ user.uid }}</div>
+          </div>
+          <div class="row__side">
+            <span class="chip" :class="user.status === 0 ? 'chip--success' : ''">
+              <span class="chip__dot" />{{ t(user.status === 0 ? "admin.users.active" : "admin.users.disabled") }}
+            </span>
+            <button class="btn btn--ghost" @click="toggle(user)">{{ t(user.status === 0 ? "admin.users.ban" : "admin.users.unban") }}</button>
+            <q-btn flat dense round icon="delete_outline" size="sm" @click="remove(user)" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { Dialog, Notify } from "quasar";
-import { get, patch } from "../api";
+import { del, get, patch } from "../api";
 import { session } from "../auth";
 import { t } from "../i18n";
 
@@ -64,8 +64,7 @@ async function load() {
   loading.value = true;
   try {
     const params = query.value.trim() ? `?q=${encodeURIComponent(query.value.trim())}` : "";
-    const result = await get<{ items: AdminUser[] }>(`/v2/admin/users${params}`);
-    users.value = result.items;
+    users.value = (await get<{ items: AdminUser[] }>(`/v2/admin/users${params}`)).items;
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
@@ -75,7 +74,7 @@ async function load() {
 
 function toggle(user: AdminUser) {
   if (user.status === 0 && user.uid === session.user?.uid) {
-    Notify.create({ type: "warning", message: t("admin.users.banConfirm") });
+    Notify.create({ type: "warning", message: t("admin.users.selfBan") });
     return;
   }
   const next = user.status === 0 ? "disabled" : "active";
@@ -92,6 +91,17 @@ function toggle(user: AdminUser) {
   } else {
     run();
   }
+}
+
+function remove(user: AdminUser) {
+  Dialog.create({ title: t("common.delete"), message: t("admin.users.deleteConfirm"), cancel: true, ok: t("common.delete") }).onOk(async () => {
+    try {
+      await del(`/v2/admin/users/${user.uid}`);
+      await load();
+    } catch (error) {
+      Notify.create({ type: "negative", message: (error as Error).message });
+    }
+  });
 }
 
 onMounted(load);

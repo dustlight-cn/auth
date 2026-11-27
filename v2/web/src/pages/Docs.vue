@@ -1,43 +1,53 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
-      <div>
-        <div class="text-h5">{{ t("docs.title") }}</div>
-        <div class="text-caption text-grey-7">{{ t("docs.subtitle") }}</div>
+  <div>
+    <div class="page-head">
+      <div class="page-head__main"><div class="page-head__sub">{{ t("docs.subtitle") }}</div></div>
+      <div class="page-head__actions">
+        <div class="search">
+          <q-icon name="search" size="16px" />
+          <input v-model="query" class="search__input" :placeholder="t('docs.search')" />
+        </div>
+        <a class="btn btn--secondary" :href="`/v2/openapi.json`" target="_blank">OpenAPI JSON</a>
       </div>
-      <q-space />
-      <q-input v-model="query" dense filled :placeholder="t('docs.search')" style="width: 260px">
-        <template #prepend><q-icon name="search" /></template>
-      </q-input>
-      <q-btn flat no-caps icon="download" label="OpenAPI JSON" :href="`/v2/openapi.json`" target="_blank" />
     </div>
 
-    <div v-if="loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="32px" /></div>
+    <div v-if="loading" class="card q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
 
-    <div v-else class="q-gutter-y-md">
-      <q-card v-for="tag in filteredTags" :key="tag.name" flat bordered>
-        <q-card-section class="text-subtitle1">{{ tag.name }} <span class="text-caption text-grey-7">{{ tag.description }}</span></q-card-section>
-        <q-separator />
-        <q-expansion-item v-for="op in tag.operations" :key="op.key" :label="`${op.method.toUpperCase()} ${op.path}`" :caption="op.summary" group>
-          <q-card flat>
-            <q-card-section>
-              <div class="text-caption text-grey-7 q-mb-xs">{{ t("docs.parameters") }}</div>
-              <div v-if="!op.parameters.length" class="text-caption">—</div>
-              <div v-for="p in op.parameters" :key="p.name" class="text-body2">
-                <code>{{ p.name }}</code> <span class="text-grey-7">({{ p.in }})</span>
+    <div v-else class="q-gutter-y-lg">
+      <div v-for="tag in filteredTags" :key="tag.name" class="card">
+        <div class="card__head">
+          <div>
+            <div class="card__title">{{ tag.name }}</div>
+            <div class="card__desc">{{ tag.description }}</div>
+          </div>
+          <div style="flex: 1" />
+          <span class="chip">{{ tag.operations.length }}</span>
+        </div>
+        <div>
+          <q-expansion-item v-for="op in tag.operations" :key="op.key" group dense class="doc-op">
+            <template #header>
+              <div class="row items-center no-wrap" style="gap: 10px; width: 100%">
+                <span class="method" :class="`method--${op.method}`">{{ op.method.toUpperCase() }}</span>
+                <span class="doc-path">{{ op.path }}</span>
+                <span class="doc-summary ellipsis">{{ op.summary }}</span>
               </div>
-              <div class="text-caption text-grey-7 q-mt-sm q-mb-xs">{{ t("docs.request") }}</div>
+            </template>
+            <div style="padding: 4px 20px 18px">
+              <div class="doc-label">{{ t("docs.parameters") }}</div>
+              <div v-if="!op.parameters.length" class="row__meta">—</div>
+              <div v-for="p in op.parameters" :key="p.name" class="row__meta"><code>{{ p.name }}</code> ({{ p.in }})</div>
+              <div class="doc-label">{{ t("docs.request") }}</div>
               <pre class="doc-code">{{ op.request || "—" }}</pre>
-              <div class="text-caption text-grey-7 q-mb-xs">{{ t("docs.response") }}</div>
+              <div class="doc-label">{{ t("docs.response") }}</div>
               <pre class="doc-code">{{ op.response || "—" }}</pre>
-              <div class="text-caption text-grey-7 q-mb-xs">curl</div>
+              <div class="doc-label">curl</div>
               <pre class="doc-code">{{ op.curl }}</pre>
-            </q-card-section>
-          </q-card>
-        </q-expansion-item>
-      </q-card>
+            </div>
+          </q-expansion-item>
+        </div>
+      </div>
     </div>
-  </q-page>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -79,20 +89,10 @@ const tagDescriptions: Record<string, string> = {
 
 function resolve(schema: any, depth = 0): any {
   if (!schema || depth > 6) return schema;
-  if (schema.$ref) {
-    const name = String(schema.$ref).split("/").pop()!;
-    return resolve(spec.value?.components?.schemas?.[name], depth + 1);
-  }
+  if (schema.$ref) return resolve(spec.value?.components?.schemas?.[String(schema.$ref).split("/").pop()!], depth + 1);
   if (schema.allOf) return { allOf: schema.allOf.map((s: any) => resolve(s, depth + 1)) };
   if (schema.items) return { type: "array", items: resolve(schema.items, depth + 1) };
   return schema;
-}
-
-function describe(schema: any): string {
-  if (!schema) return "";
-  const resolved = resolve(schema);
-  if (Array.isArray(resolved)) return JSON.stringify(resolved, null, 2);
-  return JSON.stringify(resolved, null, 2);
 }
 
 const tags = computed<TagGroup[]>(() => {
@@ -101,25 +101,21 @@ const tags = computed<TagGroup[]>(() => {
   for (const [path, item] of Object.entries<any>(spec.value.paths || {})) {
     for (const [method, op] of Object.entries<any>(item)) {
       const tag = (op.tags && op.tags[0]) || "other";
-      if (!groups.has(tag)) {
-        groups.set(tag, { name: tag, description: tagDescriptions[tag] || "", operations: [] });
-      }
+      if (!groups.has(tag)) groups.set(tag, { name: tag, description: tagDescriptions[tag] || "", operations: [] });
       const requestSchema = op.requestBody?.content?.["application/json"]?.schema;
       const binary = op.requestBody?.content?.["image/png"]?.schema;
       const responseSchema = op.responses?.["200"]?.content?.["application/json"]?.schema;
-      const parameters = (op.parameters || []).map((p: any) => ({ name: p.name, in: p.in }));
-      const auth = (op.security || []).length ? " -H \"Authorization: Bearer $TOKEN\"" : "";
-      const bodyArg = requestSchema ? " -H \"Content-Type: application/json\" -d '<json>'" : "";
-      const curl = `curl -X ${String(method).toUpperCase()} "${location.origin}${path}"${auth}${bodyArg}`;
+      const auth = (op.security || []).length ? ' -H "Authorization: Bearer $TOKEN"' : "";
+      const bodyArg = requestSchema ? ' -H "Content-Type: application/json" -d \'<json>\'' : "";
       groups.get(tag)!.operations.push({
         key: `${method}-${path}`,
         method: String(method),
         path,
         summary: op.summary || "",
-        parameters,
-        request: requestSchema ? describe(requestSchema) : binary ? "binary image body" : "",
-        response: responseSchema ? describe(responseSchema) : op.responses?.["200"]?.description || "",
-        curl,
+        parameters: (op.parameters || []).map((p: any) => ({ name: p.name, in: p.in })),
+        request: requestSchema ? JSON.stringify(resolve(requestSchema), null, 2) : binary ? "binary image body" : "",
+        response: responseSchema ? JSON.stringify(resolve(responseSchema), null, 2) : op.responses?.["200"]?.description || "",
+        curl: `curl -X ${String(method).toUpperCase()} "${location.origin}${path}"${auth}${bodyArg}`,
       });
     }
   }
@@ -137,8 +133,7 @@ const filteredTags = computed(() => {
 
 onMounted(async () => {
   try {
-    const response = await fetch("/v2/openapi.json");
-    spec.value = await response.json();
+    spec.value = await (await fetch("/v2/openapi.json")).json();
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
@@ -146,17 +141,3 @@ onMounted(async () => {
   }
 });
 </script>
-
-<style scoped>
-.doc-code {
-  background: #f5f7fa;
-  border-radius: 4px;
-  padding: 8px 12px;
-  font-size: 12px;
-  max-height: 220px;
-  overflow: auto;
-  margin: 0 0 8px 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-</style>

@@ -1,19 +1,35 @@
 <template>
-  <div class="window-width row justify-center items-center" style="min-height: 100vh; background: #f5f7fa">
-    <q-card class="q-pa-md shadow-2" style="width: 420px; border-radius: 8px">
-      <q-card-section class="text-center">
-        <q-icon name="key" size="40px" color="primary" />
-        <div class="text-h5 q-mt-sm">{{ t("reset.title") }}</div>
-        <div class="text-caption text-grey-7 q-mt-xs">{{ t("reset.subtitle") }}</div>
-      </q-card-section>
-      <q-card-section class="q-gutter-md">
-        <q-input v-model="email" :label="t('login.account')" filled :rules="[required]" />
-        <q-input v-model="code" :label="t('reset.code')" filled inputmode="numeric" :rules="[required]" />
-        <q-input v-model="password" :label="t('reset.newPassword')" type="password" filled :rules="[required]" />
-        <q-btn class="full-width" color="primary" unelevated no-caps :label="t('reset.submit')" :loading="busy" @click="submit" />
-        <div class="text-center text-caption"><router-link to="/login">{{ t("forgot.backToLogin") }}</router-link></div>
-      </q-card-section>
-    </q-card>
+  <div class="auth-simple">
+    <div class="auth__card">
+      <div class="row items-center q-gutter-sm q-mb-lg">
+        <Logo :size="28" />
+        <span style="font-size: 14px; font-weight: 700">Dustlight Auth</span>
+      </div>
+      <div class="auth__title">{{ t("reset.title") }}</div>
+      <div class="auth__sub">{{ t("reset.subtitle") }}</div>
+
+      <form class="auth__form" @submit.prevent="submit">
+        <div class="field">
+          <div class="field__label">{{ t("account.email") }}</div>
+          <input v-model="email" class="input" type="email" />
+        </div>
+        <div class="field">
+          <div class="field__label">{{ t("reset.code") }}</div>
+          <input v-model="code" class="input" inputmode="numeric" placeholder="123456" />
+        </div>
+        <div class="field">
+          <div class="field__label">{{ t("reset.newPassword") }}</div>
+          <input v-model="password" class="input" type="password" autocomplete="new-password" />
+        </div>
+        <button class="btn btn--primary" style="height: 40px" :disabled="busy">
+          {{ busy ? t("common.loading") : t("reset.submit") }}
+        </button>
+      </form>
+
+      <div class="auth__links" style="justify-content: center">
+        <router-link to="/login">{{ t("forgot.backToLogin") }}</router-link>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -23,6 +39,7 @@ import { useRoute, useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { post } from "../api";
 import { t } from "../i18n";
+import Logo from "../components/Logo.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -30,12 +47,15 @@ const email = ref((route.query.email as string) || "");
 const code = ref("");
 const password = ref("");
 const busy = ref(false);
-const required = (value: string) => !!value || "required";
 
 async function submit() {
   busy.value = true;
   try {
-    await post("/v2/auth/password/reset", { email: email.value.trim(), code: code.value.trim(), password: password.value });
+    await post("/v2/auth/password/reset", {
+      email: email.value.trim(),
+      code: code.value.trim(),
+      password: password.value,
+    });
     Notify.create({ type: "positive", message: t("reset.done") });
     router.push("/login");
   } catch (error) {

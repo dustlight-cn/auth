@@ -1,50 +1,69 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="row items-center q-mb-sm">
-      <div>
-        <div class="text-h5">{{ t("members.title") }}</div>
-        <div class="text-caption text-grey-7">{{ session.currentGroup?.name }} · {{ t("members.subtitle") }}</div>
+  <div>
+    <div class="page-head">
+      <div class="page-head__main">
+        <div class="page-head__sub">{{ t("members.subtitle") }}</div>
       </div>
-      <q-space />
-      <q-btn v-if="canManage" color="primary" unelevated no-caps icon="person_add" :label="t('members.add')" @click="dialog = true" />
+      <div class="page-head__actions">
+        <button v-if="canManage" class="btn btn--primary" @click="dialog = true">
+          <q-icon name="person_add" size="16px" />{{ t("members.add") }}
+        </button>
+      </div>
     </div>
 
-    <q-banner v-if="!canManage" class="bg-blue-1 text-blue-9 q-mb-md">{{ t("members.ownerOnly") }}</q-banner>
+    <div v-if="!canManage" class="notice notice--info q-mb-md">{{ t("members.ownerOnly") }}</div>
 
-    <q-card flat bordered>
-      <q-list separator>
-        <q-item v-if="loading"><q-item-section><q-spinner /></q-item-section></q-item>
-        <q-item v-for="member in members" :key="member.uid">
-          <q-item-section avatar><q-avatar color="primary" text-color="white">{{ initial(member) }}</q-avatar></q-item-section>
-          <q-item-section>
-            <q-item-label>{{ member.display_name }}</q-item-label>
-            <q-item-label caption>@{{ member.username }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <q-select v-if="canManage" :model-value="member.role" :options="roles" dense borderless emit-value map-options style="width: 120px" @update:model-value="(role: string) => changeRole(member, role)" />
-            <q-badge v-else :color="member.role === 'owner' ? 'primary' : 'grey-6'" :label="t(member.role === 'owner' ? 'members.roleOwner' : 'members.roleMember')" />
-          </q-item-section>
-          <q-item-section side v-if="canManage">
-            <q-btn flat dense round icon="person_remove" color="negative" @click="remove(member)" />
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-card>
+    <div class="card">
+      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+      <div v-else-if="!members.length" class="empty">
+        <div class="empty__icon"><q-icon name="group" size="26px" /></div>
+        <div class="empty__title">{{ t("members.emptyTitle") }}</div>
+        <div class="empty__text">{{ t("members.emptyText") }}</div>
+      </div>
+      <div v-else class="rows">
+        <div v-for="member in members" :key="member.uid" class="row">
+          <div class="row__avatar">
+            <img v-if="member.avatar" :src="member.avatar" />
+            <span v-else>{{ (member.display_name || member.username).slice(0, 1).toUpperCase() }}</span>
+          </div>
+          <div class="row__main">
+            <div class="row__title">
+              {{ member.display_name }}
+              <span v-if="member.uid === session.user?.uid" class="chip chip--brand" style="margin-left: 6px">{{ t("members.you") }}</span>
+            </div>
+            <div class="row__meta">@{{ member.username }}</div>
+          </div>
+          <div class="row__side">
+            <select v-if="canManage" class="input" style="width: 132px; height: 34px" :value="member.role" @change="changeRole(member, ($event.target as HTMLSelectElement).value)">
+              <option value="owner">{{ t("members.roleOwner") }}</option>
+              <option value="member">{{ t("members.roleMember") }}</option>
+            </select>
+            <span v-else class="chip" :class="member.role === 'owner' ? 'chip--brand' : ''">{{ roleLabel(member.role) }}</span>
+            <q-btn v-if="canManage" flat dense round icon="person_remove" size="sm" @click="remove(member)" />
+          </div>
+        </div>
+      </div>
+    </div>
 
     <q-dialog v-model="dialog">
-      <q-card style="min-width: 380px">
-        <q-card-section class="text-h6">{{ t("members.add") }}</q-card-section>
-        <q-card-section class="q-gutter-md">
-          <q-input v-model="username" :label="t('members.username')" filled dense autofocus />
-          <q-select v-model="role" :options="roles" :label="t('members.role')" filled dense emit-value map-options />
+      <q-card style="width: 420px; max-width: 94vw">
+        <div class="card__head" style="border: 0"><div><div class="card__title">{{ t("members.add") }}</div><div class="card__desc">{{ t("members.addHint") }}</div></div></div>
+        <q-card-section class="q-gutter-md" style="padding: 20px">
+          <div class="field"><div class="field__label">{{ t("members.username") }}</div><input v-model="username" class="input" placeholder="alice" /></div>
+          <div class="field"><div class="field__label">{{ t("members.role") }}</div>
+            <select v-model="role" class="input">
+              <option value="member">{{ t("members.roleMember") }}</option>
+              <option value="owner">{{ t("members.roleOwner") }}</option>
+            </select>
+          </div>
         </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat :label="t('common.cancel')" v-close-popup />
-          <q-btn color="primary" unelevated :label="t('members.add')" :loading="busy" @click="add" />
+        <q-card-actions style="padding: 12px 20px 18px" align="right">
+          <button class="btn btn--secondary" @click="dialog = false">{{ t("common.cancel") }}</button>
+          <button class="btn btn--primary" :disabled="busy" @click="add">{{ t("members.add") }}</button>
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -58,6 +77,7 @@ interface Member {
   uid: string;
   username: string;
   display_name: string;
+  avatar?: string | null;
   role: "owner" | "member";
 }
 
@@ -67,12 +87,11 @@ const busy = ref(false);
 const dialog = ref(false);
 const username = ref("");
 const role = ref("member");
-const roles = [
-  { label: t("members.roleMember"), value: "member" },
-  { label: t("members.roleOwner"), value: "owner" },
-];
 const canManage = computed(() => session.currentGroup?.role === "owner" || session.user?.is_platform_admin === true);
-const initial = (member: Member) => (member.display_name || member.username).slice(0, 1).toUpperCase();
+
+function roleLabel(role?: string) {
+  return role === "owner" ? t("members.roleOwner") : t("members.roleMember");
+}
 
 async function load() {
   if (!session.currentGroup) return;

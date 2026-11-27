@@ -1,42 +1,58 @@
 <template>
-  <div class="window-width row justify-center items-center" style="min-height: 100vh; background: #f5f7fa">
-    <q-card class="q-pa-md shadow-2" style="width: 420px; border-radius: 8px">
-      <q-card-section class="text-center">
-        <q-icon name="lock_reset" size="40px" color="primary" />
-        <div class="text-h5 q-mt-sm">{{ t("forgot.title") }}</div>
-        <div class="text-caption text-grey-7 q-mt-xs">{{ t("forgot.subtitle") }}</div>
-      </q-card-section>
-      <q-card-section class="q-gutter-md">
-        <q-input v-model="email" :label="t('login.account')" filled :rules="[required]" @keyup.enter="submit" />
-        <q-banner v-if="sent" class="bg-green-1 text-green-9 rounded-borders">
+  <div class="auth-simple">
+    <div class="auth__card">
+      <div class="row items-center q-gutter-sm q-mb-lg">
+        <Logo :size="28" />
+        <span style="font-size: 14px; font-weight: 700">Dustlight Auth</span>
+      </div>
+      <div class="auth__title">{{ t("forgot.title") }}</div>
+      <div class="auth__sub">{{ t("forgot.subtitle") }}</div>
+
+      <form class="auth__form" @submit.prevent="submit">
+        <div class="field">
+          <div class="field__label">{{ t("account.email") }}</div>
+          <input v-model="email" class="input" type="email" placeholder="alice@example.com" />
+        </div>
+        <div v-if="sent" class="notice notice--success">
           {{ t("forgot.sent") }}
-          <div v-if="devCode" class="text-caption q-mt-xs">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
-        </q-banner>
-        <q-btn v-if="!sent" class="full-width" color="primary" unelevated no-caps :label="t('forgot.send')" :loading="busy" @click="submit" />
-        <q-btn v-else class="full-width" color="primary" unelevated no-caps :label="t('reset.title')" :to="`/reset-password?email=${encodeURIComponent(email)}`" />
-        <div class="text-center text-caption"><router-link to="/login">{{ t("forgot.backToLogin") }}</router-link></div>
-      </q-card-section>
-    </q-card>
+          <div v-if="devCode" class="field__hint q-mt-xs">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
+        </div>
+        <button v-if="!sent" class="btn btn--primary" style="height: 40px" :disabled="busy">
+          {{ busy ? t("common.loading") : t("forgot.send") }}
+        </button>
+        <button v-else type="button" class="btn btn--primary" style="height: 40px" @click="goReset">
+          {{ t("reset.title") }}
+        </button>
+      </form>
+
+      <div class="auth__links" style="justify-content: center">
+        <router-link to="/login">{{ t("forgot.backToLogin") }}</router-link>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { post } from "../api";
 import { t } from "../i18n";
+import Logo from "../components/Logo.vue";
 
+const router = useRouter();
 const email = ref("");
 const sent = ref(false);
 const devCode = ref("");
 const busy = ref(false);
-const required = (value: string) => !!value || "required";
 
 async function submit() {
   if (!email.value) return;
   busy.value = true;
   try {
-    const result = await post<{ sent: boolean; code?: string }>("/v2/auth/password/forgot", { email: email.value.trim() });
+    const result = await post<{ sent: boolean; code?: string }>("/v2/auth/password/forgot", {
+      email: email.value.trim(),
+    });
     sent.value = true;
     devCode.value = result.code ?? "";
   } catch (error) {
@@ -44,5 +60,9 @@ async function submit() {
   } finally {
     busy.value = false;
   }
+}
+
+function goReset() {
+  router.push(`/reset-password?email=${encodeURIComponent(email.value)}`);
 }
 </script>

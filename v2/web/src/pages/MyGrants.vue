@@ -1,26 +1,28 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="text-h5">{{ t("grants.title") }}</div>
-    <div class="text-caption text-grey-7 q-mb-md">{{ t("grants.subtitle") }}</div>
-
-    <q-card flat bordered style="max-width: 760px">
-      <q-list separator>
-        <q-item v-if="loading"><q-item-section><q-spinner /></q-item-section></q-item>
-        <q-item v-else-if="grants.length === 0"><q-item-section class="text-grey-7 text-center">{{ t("grants.empty") }}</q-item-section></q-item>
-        <q-item v-for="grant in grants" :key="grant.id">
-          <q-item-section avatar><q-avatar rounded color="grey-2" text-color="primary" icon="apps" /></q-item-section>
-          <q-item-section>
-            <q-item-label>{{ grant.app_name }}</q-item-label>
-            <q-item-label caption>{{ grant.client_id }} · {{ grant.scopes.join(" ") }}</q-item-label>
-            <q-item-label caption>{{ t("grants.grantedAt") }}: {{ formatDate(grant.created_at) }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <q-btn flat dense color="negative" no-caps :label="t('grants.revoke')" @click="revoke(grant)" />
-          </q-item-section>
-        </q-item>
-      </q-list>
-    </q-card>
-  </q-page>
+  <div>
+    <div class="page-head"><div class="page-head__main"><div class="page-head__sub">{{ t("grants.subtitle") }}</div></div></div>
+    <div class="card">
+      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+      <div v-else-if="!grants.length" class="empty">
+        <div class="empty__icon"><q-icon name="key" size="26px" /></div>
+        <div class="empty__title">{{ t("grants.empty") }}</div>
+        <div class="empty__text">{{ t("grants.emptyHint") }}</div>
+      </div>
+      <div v-else class="rows">
+        <div v-for="grant in grants" :key="grant.id" class="row">
+          <div class="row__avatar">{{ grant.app_name.slice(0, 1).toUpperCase() }}</div>
+          <div class="row__main">
+            <div class="row__title">{{ grant.app_name }}</div>
+            <div class="row__meta">{{ grant.client_id }} · {{ t("grants.grantedAt") }} {{ formatDate(grant.created_at) }}</div>
+          </div>
+          <div class="row__side">
+            <span v-for="scope in grant.scopes" :key="scope" class="chip">{{ scope }}</span>
+            <button class="btn btn--ghost" style="color: var(--danger)" @click="revoke(grant)">{{ t("grants.revoke") }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -41,7 +43,7 @@ const grants = ref<Grant[]>([]);
 const loading = ref(false);
 
 function formatDate(value?: string): string {
-  return value ? new Date(value).toLocaleString() : "-";
+  return value ? new Date(value).toLocaleDateString() : "-";
 }
 
 async function load() {

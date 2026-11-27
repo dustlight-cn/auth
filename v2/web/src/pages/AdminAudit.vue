@@ -1,35 +1,38 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
-      <div>
-        <div class="text-h5">{{ t("audit.title") }}</div>
-        <div class="text-caption text-grey-7">{{ t("audit.subtitle") }}</div>
+  <div>
+    <div class="page-head">
+      <div class="page-head__main"><div class="page-head__sub">{{ t("audit.subtitle") }}</div></div>
+      <div class="page-head__actions">
+        <button class="btn btn--secondary" @click="load">{{ t("audit.refresh") }}</button>
       </div>
-      <q-space />
-      <q-btn flat no-caps icon="refresh" :label="t('audit.refresh')" @click="load" />
     </div>
 
-    <q-card flat bordered>
-      <q-list separator>
-        <q-item v-if="loading"><q-item-section><q-spinner /></q-item-section></q-item>
-        <q-item v-else-if="entries.length === 0"><q-item-section class="text-center text-grey-7">{{ t("audit.empty") }}</q-item-section></q-item>
-        <q-item v-for="entry in entries" :key="entry.id">
-          <q-item-section avatar>
-            <q-icon :name="icon(entry.action)" color="primary" />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label>{{ entry.action }}</q-item-label>
-            <q-item-label caption>
+    <div class="card">
+      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+      <div v-else-if="!entries.length" class="empty">
+        <div class="empty__icon"><q-icon name="receipt_long" size="26px" /></div>
+        <div class="empty__title">{{ t("audit.empty") }}</div>
+      </div>
+      <div v-else class="rows">
+        <div v-for="entry in entries" :key="entry.id" class="row">
+          <div class="row__avatar" style="background: #f3f4f6; color: var(--ink-500)">
+            <q-icon :name="icon(entry.action)" size="17px" />
+          </div>
+          <div class="row__main">
+            <div class="row__title">{{ entry.action }}</div>
+            <div class="row__meta">
               {{ t("audit.actor") }}: {{ entry.actor_name || "—" }}
               <span v-if="entry.target_type"> · {{ entry.target_type }} {{ entry.target_id || "" }}</span>
               <span v-if="entry.group_id"> · group {{ entry.group_id }}</span>
-            </q-item-label>
-          </q-item-section>
-          <q-item-section side class="text-caption text-grey-7">{{ format(entry.at) }}</q-item-section>
-        </q-item>
-      </q-list>
-    </q-card>
-  </q-page>
+            </div>
+          </div>
+          <div class="row__side">
+            <span class="row__meta">{{ format(entry.at) }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -60,14 +63,14 @@ function icon(action: string): string {
   if (action.startsWith("user.")) return "person";
   if (action.startsWith("group.")) return "workspaces";
   if (action.startsWith("app.")) return "apps";
+  if (action.startsWith("settings.")) return "settings";
   return "history";
 }
 
 async function load() {
   loading.value = true;
   try {
-    const result = await get<{ items: Entry[] }>("/v2/admin/audit-logs?limit=100");
-    entries.value = result.items;
+    entries.value = (await get<{ items: Entry[] }>("/v2/admin/audit-logs?limit=100")).items;
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
