@@ -69,9 +69,12 @@ fn render_svg(code: &str) -> String {
 
 /// `GET /v2/auth/config` -- public switches the console needs before signing in.
 pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
+    let settings = state.settings.read().await.clone();
     Json(json!({
-        "captcha_enabled": state.cfg.captcha.enabled,
-        "allow_registration": state.cfg.rules.allow_registration,
+        "site_name": settings.site_name,
+        "captcha_enabled": settings.captcha_enabled,
+        "allow_registration": settings.allow_registration,
+        "password_min_length": settings.password_min_length,
         "password_pattern": state.cfg.rules.password,
     }))
 }
@@ -101,7 +104,7 @@ pub async fn issue(State(state): State<SharedState>) -> Result<Json<Value>> {
 
 /// Check a captcha answer; a correct answer is consumed, a wrong one is rejected.
 pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>) -> Result<()> {
-    if !state.cfg.captcha.enabled {
+    if !state.settings.read().await.captcha_enabled {
         return Ok(());
     }
     let id = id

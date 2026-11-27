@@ -3,7 +3,7 @@
     <q-header elevated class="bg-white text-dark">
       <q-toolbar class="q-gutter-sm">
         <q-btn flat round dense icon="shield" to="/" />
-        <q-toolbar-title class="text-subtitle1 text-weight-medium">{{ t("app.account") }}</q-toolbar-title>
+        <q-toolbar-title class="text-subtitle1 text-weight-medium">{{ publicConfig.site_name }}</q-toolbar-title>
 
         <q-tabs v-if="session.currentGroup" dense no-caps active-color="primary" indicator-color="primary" class="gt-sm">
           <q-route-tab v-for="item in nav" :key="item.to" :to="item.to" :label="t(item.label)" />
@@ -53,6 +53,7 @@
               <q-separator />
               <q-item clickable v-close-popup to="/admin/users"><q-item-section avatar><q-icon name="manage_accounts" /></q-item-section><q-item-section>{{ t("nav.adminUsers") }}</q-item-section></q-item>
               <q-item clickable v-close-popup to="/admin/audit"><q-item-section avatar><q-icon name="receipt_long" /></q-item-section><q-item-section>{{ t("nav.adminAudit") }}</q-item-section></q-item>
+              <q-item clickable v-close-popup to="/admin/settings"><q-item-section avatar><q-icon name="settings" /></q-item-section><q-item-section>{{ t("settings.platformTitle") }}</q-item-section></q-item>
             </template>
             <q-separator />
             <q-item clickable v-close-popup to="/docs"><q-item-section avatar><q-icon name="menu_book" /></q-item-section><q-item-section>{{ t("nav.docs") }}</q-item-section></q-item>
@@ -90,7 +91,7 @@ import { computed, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { post } from "../api";
-import { logout, refreshMe, selectGroup, session, type GroupRef } from "../auth";
+import { loadPublicConfig, logout, publicConfig, refreshMe, selectGroup, session, type GroupRef } from "../auth";
 import { locale, setLocale, t } from "../i18n";
 
 const router = useRouter();

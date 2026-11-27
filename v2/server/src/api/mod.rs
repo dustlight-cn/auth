@@ -9,6 +9,7 @@ pub mod files;
 pub mod groups;
 pub mod me;
 pub mod password;
+pub mod settings;
 
 use std::collections::BTreeMap;
 
@@ -215,6 +216,10 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/v2/admin/groups", get(admin::list_groups))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
+        .route(
+            "/v2/admin/settings",
+            get(settings::get_settings).patch(settings::patch_settings),
+        )
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))
         .route("/v2/openapi.json", get(docs::openapi))
         .fallback(not_found)

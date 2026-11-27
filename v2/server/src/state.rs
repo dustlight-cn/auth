@@ -8,6 +8,7 @@ use crate::config::Config;
 use crate::ids::IdGenerator;
 use crate::jwt::Jwt;
 use crate::mail::Mailer;
+use crate::settings::Settings;
 use crate::store::Store;
 
 pub struct AppState {
@@ -16,6 +17,8 @@ pub struct AppState {
     pub store: Store,
     pub jwt: Jwt,
     pub mailer: Mailer,
+    /// Runtime settings, editable by platform administrators.
+    pub settings: tokio::sync::RwLock<Settings>,
     pub ids: IdGenerator,
     pub started_at: i64,
 }
@@ -39,12 +42,14 @@ impl AppState {
             .map_err(|e| format!("cannot initialise jwt keys: {e}"))?;
         let ids = IdGenerator::new(None, None, None, "0123456789", 6);
         let mailer = Mailer::new(cfg.mail.clone());
+        let settings = Settings::load(&pool, &cfg).await;
         Ok(Arc::new(Self {
             cfg: Arc::new(cfg),
             db: pool,
             store: Store::new(redis),
             jwt,
             mailer,
+            settings: tokio::sync::RwLock::new(settings),
             ids,
             started_at: chrono::Utc::now().timestamp_millis(),
         }))

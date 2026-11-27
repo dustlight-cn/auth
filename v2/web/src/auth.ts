@@ -27,13 +27,15 @@ export interface LoginResponse {
 
 export const publicConfig = reactive({
   loaded: false,
+  site_name: "Dustlight Auth",
   captcha_enabled: false,
   allow_registration: true,
 });
 
 export async function loadPublicConfig() {
   try {
-    const config = await get<{ captcha_enabled: boolean; allow_registration: boolean }>("/v2/auth/config");
+    const config = await get<{ site_name?: string; captcha_enabled: boolean; allow_registration: boolean }>("/v2/auth/config");
+    publicConfig.site_name = config.site_name || publicConfig.site_name;
     publicConfig.captcha_enabled = config.captcha_enabled;
     publicConfig.allow_registration = config.allow_registration;
   } catch {

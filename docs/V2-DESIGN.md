@@ -199,9 +199,19 @@ GitLab 实例尚未提供，但 pipeline 里 `test` 阶段的每条命令都已�
 - 删除用户：`DELETE /v2/admin/users/{uid}`，级联成员/授权/会话；仍拥有组织时拒绝；不能删自己；
 - 切换手册：`docs/CUTOVER.md`（迁移演练、验收清单、切流量、5 分钟回滚、客户端改造点）。
 
+### 平台设置（已完成）
+
+- 新增 `settings` 表（key/jsonb + 更新人），`Settings::load` 在启动时合并 `config.yaml` 默认值；
+- `GET/PATCH /v2/admin/settings`：站点名称、开放注册、验证码开关、密码最小长度；
+  写入后立即热更新（内存 `RwLock`）并写审计 `settings.updated`；
+- `GET /v2/auth/config` 现在返回 `site_name`，前端顶栏标题随之变化；
+- 前端 `/admin/settings` 页面（平台管理员菜单），CDP 实测渲染正常、零错误；
+- 测试 `tests/settings.py` 16/16：开关立即生效、非管理员 403、越界值 400、审计可见，
+  并在 `finally` 里恢复原值。
+
 下一步：
 
-1. 短信验证码（需要服务商）、应用附加信息、系统设置页；
+1. 短信验证码（需要服务商）、应用附加信息；
 3. GitLab CI 接通（需要地址/项目/runner），之后改为从 registry 拉镜像；
 4. 前端细节：错误码文案映射、移动端导航、表单校验提示；
 5. v2.1 评估：应用级自定义角色（`app_roles`）、每组织独立 issuer。

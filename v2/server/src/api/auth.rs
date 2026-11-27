@@ -62,7 +62,8 @@ pub async fn register(
     State(state): State<SharedState>,
     AppJson(req): AppJson<RegisterRequest>,
 ) -> Result<Json<Value>> {
-    if !state.cfg.rules.allow_registration {
+    let settings = state.settings.read().await.clone();
+    if !settings.allow_registration {
         return Err(ApiError::access_denied("Self registration is disabled"));
     }
     crate::api::captcha::verify(
@@ -81,6 +82,15 @@ pub async fn register(
         &req.password,
         code::PASSWORD_INVALID,
     )?;
+    if (req.password.chars().count() as i64) < settings.password_min_length {
+        return Err(ApiError::details(
+            code::PASSWORD_INVALID,
+            format!(
+                "password must be at least {} characters",
+                settings.password_min_length
+            ),
+        ));
+    }
     if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
         check_pattern(&state.cfg.rules.email, email, code::EMAIL_INVALID)?;
     }

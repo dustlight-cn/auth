@@ -1,0 +1,94 @@
+//! Runtime settings: a small, typed set of values that platform administrators can change
+//! without redeploying. Every key falls back to `config.yaml` until it is stored in the
+//! `settings` table.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+use crate::config::Config;
+use crate::error::Result;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Settings {
+    pub site_name: String,
+    pub allow_registration: bool,
+    pub captcha_enabled: bool,
+    pub password_min_length: i64,
+}
+
+impl Settings {
+    pub fn from_config(config: &Config) -> Self {
+        Self {
+            site_name: "Dustlight Auth".to_string(),
+            allow_registration: config.rules.allow_registration,
+            captcha_enabled: config.captcha.enabled,
+            password_min_length: 8,
+        }
+    }
+
+    /// Read the stored overrides on top of the configuration defaults.
+    pub async fn load(db: &PgPool, config: &Config) -> Self {
+        let mut settings = Self::from_config(config);
+        let rows: Vec<(String, serde_json::Value)> =
+            match sqlx::query_as("SELECT key, value FROM settings")
+                .fetch_all(db)
+                .await
+            {
+                Ok(rows) => rows,
+                Err(_) => return settings,
+            };
+        for (key, value) in rows {
+            match key.as_str() {
+                "site_name" => {
+                    if let Some(v) = value.as_str() {
+                        settings.site_name = v.to_string();
+                    }
+                }
+                "allow_registration" => {
+                    if let Some(v) = value.as_bool() {
+                        settings.allow_registration = v;
+                    }
+                }
+                "captcha_enabled" => {
+                    if let Some(v) = value.as_bool() {
+                        settings.captcha_enabled = v;
+                    }
+                }
+                "password_min_length" => {
+                    if let Some(v) = value.as_i64() {
+                        settings.password_min_length = v;
+                    }
+                }
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    /// Persist one key. Unknown keys are rejected by the caller.
+    pub async fn store(
+        db: &PgPool,
+        key: &str,
+        value: &serde_json::Value,
+        updated_by: Option<i64>,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3) \
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by",
+        )
+        .bind(key)
+        .bind(value)
+        .bind(updated_by)
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+}
+
+/// Which keys may be written by the API.
+pub const WRITABLE_KEYS: &[&str] = &[
+    "site_name",
+    "allow_registration",
+    "captcha_enabled",
+    "password_min_length",
+];

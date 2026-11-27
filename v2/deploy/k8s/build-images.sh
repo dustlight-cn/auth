@@ -46,30 +46,37 @@ for app in server web; do
 done
 
 echo "== importing into the node containerd store =="
+# a Deployment (not a Pod) so it keeps running between builds; `Never` pods finish and
+# silently break later imports
 kubectl -n "$NS" apply -f - <<YAML
-apiVersion: v1
-kind: Pod
-metadata: {name: img-import, namespace: $NS}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: img-import, namespace: $NS, labels: {app: img-import}}
 spec:
-  nodeSelector: {kubernetes.io/hostname: node-3}
-  restartPolicy: Never
-  containers:
-    - name: ctr
-      image: nginx:1.27-alpine
-      command: ["sleep", "3600"]
-      securityContext: {privileged: true}
-      volumeMounts:
-        - {name: run, mountPath: /run}
-        - {name: k3s, mountPath: /usr/local/bin/k3s}
-        - {name: workspace, mountPath: /workspace}
-  volumes:
-    - {name: run, hostPath: {path: /run}}
-    - {name: k3s, hostPath: {path: /usr/local/bin/k3s, type: File}}
-    - {name: workspace, persistentVolumeClaim: {claimName: workspace}}
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: img-import}}
+  template:
+    metadata: {labels: {app: img-import}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: node-3}
+      containers:
+        - name: ctr
+          image: nginx:1.27-alpine
+          command: ["sleep", "86400"]
+          securityContext: {privileged: true}
+          volumeMounts:
+            - {name: run, mountPath: /run}
+            - {name: k3s, mountPath: /usr/local/bin/k3s}
+            - {name: workspace, mountPath: /workspace}
+      volumes:
+        - {name: run, hostPath: {path: /run}}
+        - {name: k3s, hostPath: {path: /usr/local/bin/k3s, type: File}}
+        - {name: workspace, persistentVolumeClaim: {claimName: workspace}}
 YAML
-kubectl -n "$NS" wait --for=condition=Ready pod/img-import --timeout=120s >/dev/null
+kubectl -n "$NS" rollout status deploy/img-import --timeout=120s >/dev/null
 for app in server web; do
-  kubectl -n "$NS" exec img-import -- /usr/local/bin/k3s ctr -n k8s.io images import "/workspace/images/auth-$app.tar"
+  kubectl -n "$NS" exec deploy/img-import -- /usr/local/bin/k3s ctr -n k8s.io images import "/workspace/images/auth-$app.tar"
 done
 
 echo "== restarting the deployments =="
