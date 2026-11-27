@@ -24,13 +24,21 @@ pub struct RegisterRequest {
     pub password: String,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    #[serde(default)]
+    pub captcha_id: Option<String>,
+    #[serde(default)]
+    pub captcha_code: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {
-    /// Username or email.
+    /// Username, email or phone number.
     pub login: String,
     pub password: String,
+    #[serde(default)]
+    pub captcha_id: Option<String>,
+    #[serde(default)]
+    pub captcha_code: Option<String>,
 }
 
 pub async fn console_app(state: &SharedState) -> Result<AppRow> {
@@ -53,6 +61,7 @@ pub async fn register(State(state): State<SharedState>, AppJson(req): AppJson<Re
     if !state.cfg.rules.allow_registration {
         return Err(ApiError::access_denied("Self registration is disabled"));
     }
+    crate::api::captcha::verify(&state, req.captcha_id.as_deref(), req.captcha_code.as_deref()).await?;
     check_pattern(&state.cfg.rules.username, &req.username, code::USERNAME_INVALID)?;
     check_pattern(&state.cfg.rules.password, &req.password, code::PASSWORD_INVALID)?;
     if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
@@ -94,6 +103,7 @@ pub async fn login(
     headers: HeaderMap,
     AppJson(req): AppJson<LoginRequest>,
 ) -> Result<Json<Value>> {
+    crate::api::captcha::verify(&state, req.captcha_id.as_deref(), req.captcha_code.as_deref()).await?;
     let user = repo::user_by_login(&state.db, req.login.trim())
         .await?
         .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "Invalid username or password"))?;

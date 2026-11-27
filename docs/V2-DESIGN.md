@@ -175,9 +175,18 @@ GET    /v2/audit-logs?group_id=&action=
 - 前端 `/docs` 页面拉取 spec，按 tag 分组、支持搜索、展开可看参数/请求/响应示例与 curl；
 - 另见 `docs/V2-PARITY.md`：v1 ↔ v2 逐项对照（✅ 对齐 / 🔁 有意调整 / ⏳ 待补 / ❌ 不做）。
 
+### 内置验证码 / 手机号登录 / 删除用户（已完成）
+
+- 验证码：`GET /v2/auth/captcha` 返回内联 SVG（无外部依赖），答案存 Redis，`captcha.enabled`
+  开启后登录与注册必须带 `captcha_id` + `captcha_code`，**单次有效**；`GET /v2/auth/config`
+  让前端知道是否需要验证码；
+- 手机号登录：`login` 支持用户名 / 邮箱 / 手机号（实测 200）；
+- 删除用户：`DELETE /v2/admin/users/{uid}`，级联成员/授权/会话；仍拥有组织时拒绝；不能删自己；
+- 切换手册：`docs/CUTOVER.md`（迁移演练、验收清单、切流量、5 分钟回滚、客户端改造点）。
+
 下一步：
 
-1. 图形验证码（v1 有，v2 尚未做，可先保留 `CAPTCHA_ENABLED=false`）；
+1. 短信验证码（需要服务商）、应用附加信息、系统设置页；
 3. GitLab CI 接通（需要地址/项目/runner），之后改为从 registry 拉镜像；
 4. 前端细节：错误码文案映射、移动端导航、表单校验提示；
 5. v2.1 评估：应用级自定义角色（`app_roles`）、每组织独立 issuer。

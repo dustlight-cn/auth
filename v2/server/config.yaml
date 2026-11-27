@@ -53,6 +53,10 @@ codes:
   dev_expose: false          # return codes in the response (development only!)
   per_hour: 5
 
+captcha:
+  enabled: false             # require a captcha on login/registration
+  ttl: 300
+
 rules:
   username: "^[a-zA-Z][-_a-zA-Z0-9]{2,31}$"
   email: "^\\S+@\\S+$"

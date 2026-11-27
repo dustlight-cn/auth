@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod apps;
+pub mod captcha;
 pub mod auth;
 pub mod docs;
 pub mod files;
@@ -143,6 +144,8 @@ pub fn router(state: SharedState) -> Router {
             get(crate::oauth::discovery),
         )
         // ------------------------------------------------------------ auth
+        .route("/v2/auth/config", get(captcha::public_config))
+        .route("/v2/auth/captcha", get(captcha::issue))
         .route("/v2/auth/register", post(auth::register))
         .route("/v2/auth/login", post(auth::login))
         .route("/v2/auth/logout", post(auth::logout))
@@ -191,7 +194,7 @@ pub fn router(state: SharedState) -> Router {
         )
         // ------------------------------------------------------------ platform admin
         .route("/v2/admin/users", get(admin::list_users))
-        .route("/v2/admin/users/{uid}", patch(admin::set_user_status))
+        .route("/v2/admin/users/{uid}", patch(admin::set_user_status).delete(admin::delete_user))
         .route("/v2/admin/groups", get(admin::list_groups))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))

@@ -58,6 +58,7 @@ pub struct Config {
     pub token: TokenConfig,
     pub mail: MailConfig,
     pub codes: CodeConfig,
+    pub captcha: CaptchaConfig,
     pub rules: RuleConfig,
     pub log: LogConfig,
 }
@@ -74,6 +75,7 @@ impl Default for Config {
             token: TokenConfig::default(),
             mail: MailConfig::default(),
             codes: CodeConfig::default(),
+            captcha: CaptchaConfig::default(),
             rules: RuleConfig::default(),
             log: LogConfig::default(),
         }
@@ -254,6 +256,21 @@ impl Default for CodeConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct CaptchaConfig {
+    /// Require a captcha on login and registration.
+    pub enabled: bool,
+    /// Captcha lifetime in seconds.
+    pub ttl: i64,
+}
+
+impl Default for CaptchaConfig {
+    fn default() -> Self {
+        Self { enabled: false, ttl: 300 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RuleConfig {
     pub username: String,
     pub email: String,
@@ -333,6 +350,7 @@ impl Config {
         if let Some(v) = env("RUST_LOG") { self.log.level = v; }
         if let Some(v) = env("AUTH_MAIL_MODE") { self.mail.mode = v; }
         if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") { self.codes.dev_expose = v == "1" || v == "true"; }
+        if let Some(v) = env("AUTH_CAPTCHA_ENABLED") { self.captcha.enabled = v == "1" || v == "true"; }
     }
 }
 

@@ -97,6 +97,43 @@ pub async fn set_user_status(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// `DELETE /v2/admin/users/{uid}`
+pub async fn delete_user(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(uid): Path<i64>,
+) -> Result<Json<Value>> {
+    principal.require_platform_admin()?;
+    if Some(uid) == principal.user_id() {
+        return Err(ApiError::input_invalid("you cannot delete your own account"));
+    }
+    let user = repo::user_by_id(&state.db, uid)
+        .await?
+        .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
+    let owned = repo::owned_group_count(&state.db, uid).await?;
+    if owned > 0 {
+        return Err(ApiError::details(
+            code::INPUT_INVALID,
+            format!("the user still owns {owned} group(s); transfer or delete them first"),
+        ));
+    }
+    repo::delete_user(&state.db, uid).await?;
+    if let Some(actor) = principal.user_id() {
+        let _ = repo::audit(
+            &state.db,
+            state.ids.next_long(),
+            Some(actor),
+            "user.deleted",
+            Some("user"),
+            Some(uid),
+            None,
+            Some(serde_json::json!({ "username": user.username })),
+        )
+        .await;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// `GET /v2/admin/groups?q=`
 pub async fn list_groups(
     State(state): State<SharedState>,

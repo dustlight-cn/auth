@@ -1,0 +1,122 @@
+//! Built-in SVG captcha: no external service, works offline.
+//!
+//! `GET /v2/auth/captcha` returns an SVG and stores the answer in Redis for `captcha.ttl`
+//! seconds. When `captcha.enabled` is true, login and registration must send `captcha_id` and
+//! `captcha_code`; the answer is single use.
+
+use axum::extract::State;
+use axum::Json;
+use rand::Rng;
+use serde_json::{Value, json};
+
+use crate::error::{ApiError, Result, code};
+use crate::state::SharedState;
+
+const ALPHABET: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ";
+
+fn random_code(length: usize) -> String {
+    let mut rng = rand::thread_rng();
+    (0..length)
+        .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
+        .collect()
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// Render the code as an SVG image with noise lines and dots.
+fn render_svg(code: &str) -> String {
+    let mut rng = rand::thread_rng();
+    let width = 160;
+    let height = 56;
+    let mut svg = String::new();
+    svg.push_str(&format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="{width}" height="{height}" fill="#f5f7fa"/>"##
+    ));
+    for _ in 0..4 {
+        svg.push_str(&format!(
+            r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-width="1.2" opacity="0.45"/>"##,
+            rng.gen_range(0..width),
+            rng.gen_range(0..height),
+            rng.gen_range(0..width),
+            rng.gen_range(0..height),
+            ["#90a4ae", "#b0bec5", "#80cbc4"][rng.gen_range(0..3)]
+        ));
+    }
+    for (index, ch) in code.chars().enumerate() {
+        let x = 14 + index as i32 * 34 + rng.gen_range(-2..3);
+        let y = 38 + rng.gen_range(-3..3);
+        let rotate = rng.gen_range(-12..12);
+        svg.push_str(&format!(
+            r##"<text x="{x}" y="{y}" font-family="monospace" font-size="30" font-weight="700" fill="{}" transform="rotate({rotate} {x} {y})">{}</text>"##,
+            ["#1976d2", "#37474f", "#00796b"][index % 3],
+            escape(&ch.to_string())
+        ));
+    }
+    for _ in 0..18 {
+        svg.push_str(&format!(
+            r##"<circle cx="{}" cy="{}" r="1.1" fill="#90a4ae" opacity="0.5"/>"##,
+            rng.gen_range(0..width),
+            rng.gen_range(0..height)
+        ));
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
+/// `GET /v2/auth/config` -- public switches the console needs before signing in.
+pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
+    Json(json!({
+        "captcha_enabled": state.cfg.captcha.enabled,
+        "allow_registration": state.cfg.rules.allow_registration,
+        "password_pattern": state.cfg.rules.password,
+    }))
+}
+
+/// `GET /v2/auth/captcha`
+pub async fn issue(State(state): State<SharedState>) -> Result<Json<Value>> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let code = random_code(4);
+    state
+        .store
+        .set_text(
+            format!("v2:captcha:{id}"),
+            &code,
+            state.cfg.captcha.ttl * 1000,
+        )
+        .await?;
+    let mut value = json!({
+        "id": id,
+        "svg": render_svg(&code),
+        "expires_in": state.cfg.captcha.ttl,
+    });
+    if state.cfg.codes.dev_expose {
+        value["code"] = json!(code);
+    }
+    Ok(Json(value))
+}
+
+/// Check a captcha answer; a correct answer is consumed, a wrong one is rejected.
+pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>) -> Result<()> {
+    if !state.cfg.captcha.enabled {
+        return Ok(());
+    }
+    let id = id.filter(|v| !v.trim().is_empty()).ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
+    let answer = answer
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
+    let expected = state
+        .store
+        .get_text(format!("v2:captcha:{id}"))
+        .await?
+        .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
+    let ok = expected.eq_ignore_ascii_case(answer.trim());
+    // single use: consume it either way so a wrong answer cannot be retried endlessly
+    let _ = state.store.del_key(format!("v2:captcha:{id}")).await;
+    if ok {
+        Ok(())
+    } else {
+        Err(ApiError::new(code::CAPTCHA_INVALID))
+    }
+}

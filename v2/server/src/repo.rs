@@ -63,7 +63,7 @@ pub async fn user_by_id(db: &PgPool, id: i64) -> Result<Option<UserRow>> {
 
 pub async fn user_by_login(db: &PgPool, login: &str) -> Result<Option<UserRow>> {
     let sql = format!(
-        "SELECT {USER_COLUMNS} FROM users WHERE lower(username) = lower($1) OR lower(email) = lower($1) LIMIT 1"
+        "SELECT {USER_COLUMNS} FROM users          WHERE lower(username) = lower($1) OR lower(email) = lower($1) OR phone = $1 LIMIT 1"
     );
     Ok(sqlx::query_as::<_, UserRow>(&sql).bind(login).fetch_optional(db).await?)
 }
@@ -142,6 +142,22 @@ pub async fn is_platform_admin(db: &PgPool, user_id: i64) -> Result<bool> {
         .fetch_optional(db)
         .await?;
     Ok(found.is_some())
+}
+
+pub async fn delete_user(db: &PgPool, id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn owned_group_count(db: &PgPool, user_id: i64) -> Result<i64> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM groups WHERE owner_id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
+    Ok(count)
 }
 
 pub async fn set_user_status(db: &PgPool, id: i64, status: i16) -> Result<()> {

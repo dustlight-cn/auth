@@ -25,6 +25,29 @@ export interface LoginResponse {
   user: CurrentUser;
 }
 
+export const publicConfig = reactive({
+  loaded: false,
+  captcha_enabled: false,
+  allow_registration: true,
+});
+
+export async function loadPublicConfig() {
+  try {
+    const config = await get<{ captcha_enabled: boolean; allow_registration: boolean }>("/v2/auth/config");
+    publicConfig.captcha_enabled = config.captcha_enabled;
+    publicConfig.allow_registration = config.allow_registration;
+  } catch {
+    // the server may be older than the console; keep the defaults
+  } finally {
+    publicConfig.loaded = true;
+  }
+}
+
+export interface CaptchaAnswer {
+  id: string;
+  code: string;
+}
+
 const STORAGE_TOKEN = "auth.v2.token";
 const STORAGE_USER = "auth.v2.user";
 const STORAGE_GROUP = "auth.v2.group";
@@ -93,8 +116,13 @@ export function signOut() {
   localStorage.removeItem(STORAGE_GROUP);
 }
 
-export async function login(loginName: string, password: string) {
-  const response = await post<LoginResponse>("/v2/auth/login", { login: loginName, password });
+export async function login(loginName: string, password: string, captcha?: CaptchaAnswer) {
+  const response = await post<LoginResponse>("/v2/auth/login", {
+    login: loginName,
+    password,
+    captcha_id: captcha?.id,
+    captcha_code: captcha?.code,
+  });
   setSession(response);
   return response;
 }

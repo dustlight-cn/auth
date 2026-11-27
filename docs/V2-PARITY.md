@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 注册 | `POST /v1/users`、`/code/registration*` | ✅ | `POST /v2/auth/register`；v1 的邮箱/手机验证码注册改为"注册后验证邮箱"（`/v2/auth/email/*`） |
 | 登录（用户名/邮箱） | `POST /oauth/token`(password)、`/user` | ✅ | `POST /v2/auth/login` |
-| 登录（手机号） | 同上 | ⏳ | v2 用户表有手机号，但登录暂只认用户名/邮箱；迁移用户可用手机号需补 |
+| 登录（手机号） | 同上 | ✅ | `login` 支持用户名 / 邮箱 / 手机号（实测 200） |
 | 退出登录 | `DELETE /token` | ✅ | `POST /v2/auth/logout`（同时吊销会话） |
 | 刷新令牌 | `POST /oauth/token`(refresh_token) | ✅ | 带轮换（旧 refresh 立即失效） |
 | 修改密码 | `PATCH /user/password` | ✅ | `PUT /v2/me/password` |
@@ -51,7 +51,7 @@
 | --- | --- | --- | --- |
 | 用户列表/搜索 | `GET /users`、`/username/{u}`、`/email/{e}` | ✅ | `GET /v2/admin/users?q=` |
 | 封禁 | `PATCH /users/{uid}/ban` | ✅ | `PATCH /v2/admin/users/{uid}` `{"status":"disabled"}`（禁止自我禁用） |
-| 删除用户 | `DELETE /users/{uid}` | ⏳ | 未做（需要决定级联策略） |
+| 删除用户 | `DELETE /users/{uid}` | ✅ | `DELETE /v2/admin/users/{uid}`：级联成员/授权/会话；仍拥有组织时拒绝；不能删自己 |
 | 全局 scope 管理 | `GET/POST/PATCH/DELETE /scopes` | 🔁 | 删除：scope 变成应用自己的字符串数组（OIDC 四个标准 scope + 自定义） |
 | 全局授权类型 | `/types` | 🔁 | 删除：固定 `authorization_code`/`refresh_token`/`client_credentials` |
 | 权限清单 | `/authorities` | 🔁 | 删除：见设计文档 §2.2 |
@@ -90,5 +90,5 @@
 ## 结论
 
 - 核心链路（登录、OAuth 授权码 + PKCE、刷新、自省、撤销、OIDC、应用管理、组织协作、平台管理、头像/图标、密码重置、邮箱验证、文档）**全部可用且已自动化验证**；
-- 剩余 ⏳ 项：手机号登录/短信验证码、删除用户、应用附加信息、系统设置页、图形验证码；
+- 剩余 ⏳ 项：短信验证码、应用附加信息（`additional_information`）、系统设置页；
 - 🔁 项都是有意的模型简化，已在 `V2-DESIGN.md` 记录理由。

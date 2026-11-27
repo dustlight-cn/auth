@@ -95,6 +95,16 @@ check(True, "re-enabled user can log in again")
 call("PATCH", f"/v2/admin/users/{root_uid}", body={"status": "disabled"}, token=root_token, expect=400)
 check(True, "admin cannot disable themselves")
 
+print("== delete user ==")
+call("DELETE", f"/v2/admin/users/{uid}", token=root_token, expect=200)
+check(True, "admin can delete a user")
+call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=401)
+check(True, "deleted user can no longer sign in")
+call("DELETE", f"/v2/admin/users/{uid}", token=root_token, expect=404)
+check(True, "deleting again returns 404")
+call("DELETE", f"/v2/admin/users/{root_uid}", token=root_token, expect=400)
+check(True, "admin cannot delete themselves")
+
 print("== app logo ==")
 group = json.loads(call("POST", "/v2/groups", body={"slug": f"logo-{suffix}", "name": "Logo Team"}, token=root_token, expect=200)[2])
 gid = group["gid"]

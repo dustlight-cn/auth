@@ -27,6 +27,7 @@ pub mod code {
     pub const PASSWORD_INVALID: i32 = 1003;
     pub const PHONE_INVALID: i32 = 1004;
     pub const CODE_INVALID: i32 = 1005;
+    pub const CAPTCHA_INVALID: i32 = 1006;
     pub const TOO_MANY_REQUESTS: i32 = 9000;
 
     pub const RESOURCE_NOT_FOUND: i32 = 2000;
@@ -89,6 +90,7 @@ pub fn code_message(code: i32) -> &'static str {
         PASSWORD_INVALID => "Password invalid",
         PHONE_INVALID => "Phone invalid",
         CODE_INVALID => "Code invalid",
+        CAPTCHA_INVALID => "Captcha invalid",
         TOO_MANY_REQUESTS => "Too many requests",
         RESOURCE_NOT_FOUND => "Resource not found",
         EMAIL_NOT_FOUND => "Email not found",
