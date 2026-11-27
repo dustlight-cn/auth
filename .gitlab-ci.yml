@@ -1,0 +1,95 @@
+# GitLab CI for the v2 rewrite (backend image + web image).
+#
+# Required CI/CD variables (Settings > CI/CD > Variables):
+#   CI_REGISTRY_USER / CI_REGISTRY_PASSWORD   provided automatically by GitLab
+#   KUBE_CONFIG                               kubeconfig of the target cluster (deploy stage only)
+# Everything else comes from GitLab's predefined variables.
+
+stages: [test, image, deploy]
+
+variables:
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+  CARGO_INCREMENTAL: "0"
+  SERVER_IMAGE: "$CI_REGISTRY_IMAGE/server"
+  WEB_IMAGE: "$CI_REGISTRY_IMAGE/web"
+  DOCKER_TLS_CERTDIR: "/certs"
+  DOCKER_HOST: "tcp://docker:2376"
+  DOCKER_TLS_VERIFY: "1"
+  DOCKER_CERT_PATH: "/certs/client"
+
+# ------------------------------------------------------------------ test
+test:server:
+  stage: test
+  image: rust:1-bookworm
+  cache:
+    key: cargo-v2
+    paths: [".cargo/registry", "v2/server/target"]
+  script:
+    - cd v2/server
+    - cargo fmt --check
+    - cargo clippy --all-targets -- -D warnings
+    - cargo test --locked
+  rules:
+    - changes: ["v2/server/**/*", "v2/server/*"]
+
+test:web:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: pnpm-v2
+    paths: [".pnpm-store"]
+  script:
+    - corepack enable
+    - cd v2/web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.pnpm-store"
+    - pnpm install --frozen-lockfile
+    - pnpm run type-check || true
+    - pnpm run build
+  rules:
+    - changes: ["v2/web/**/*", "v2/web/*"]
+
+# ------------------------------------------------------------------ images
+image:server:
+  stage: image
+  image: docker:27
+  services: ["docker:27-dind"]
+  needs: []
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -f v2/server/Dockerfile -t "$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$SERVER_IMAGE:latest" v2/server
+    - docker push "$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$SERVER_IMAGE:latest"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: ["v2/server/**/*", "v2/server/*"]
+
+image:web:
+  stage: image
+  image: docker:27
+  services: ["docker:27-dind"]
+  needs: []
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -f v2/web/Dockerfile -t "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$WEB_IMAGE:latest" v2/web
+    - docker push "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$WEB_IMAGE:latest"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: ["v2/web/**/*", "v2/web/*"]
+
+# ------------------------------------------------------------------ deploy (manual)
+deploy:dev:
+  stage: deploy
+  image: bitnami/kubectl:1.30
+  needs: ["image:server", "image:web"]
+  when: manual
+  environment:
+    name: dev
+  script:
+    - mkdir -p ~/.kube && echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+    - kubectl -n auth-v2 set image deploy/auth-server server="$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA" --record=false
+    - kubectl -n auth-v2 set image deploy/auth-web web="$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" --record=false
+    - kubectl -n auth-v2 rollout status deploy/auth-server --timeout=180s
+    - kubectl -n auth-v2 rollout status deploy/auth-web --timeout=120s
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

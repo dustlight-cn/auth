@@ -1,0 +1,131 @@
+# V2 设计（已定稿方向）：GitHub 组织模型
+
+> 第一版（Rust + PostgreSQL 行为等价重构）已完成并在集群验证。
+> 本文是**第二版的产品/领域模型重构**设计，目标是解决 v1 的根本问题：
+> 没有组织概念、权限长在应用上、多租户是假的。
+>
+> 决策状态：方向已确认（GitHub 组织模型）；细节见 §6「已定 / 待定」。
+
+## 1. v1 为什么混乱（问题清单）
+
+| 现象 | 根因（源码/表结构证据） |
+| --- | --- |
+| 每个应用一套角色和权限 | `roles.cid` / `authorities.cid` 挂在 `clients` 上，"角色"其实是"应用内角色"，用户没有统一身份 |
+| 权限表达式千奇百怪 | 19 个权限混了能力/资源域/动作，判断靠 SpEL `(#oauth2.client or hasAuthority('X')) and #oauth2.clientHasRole('X')` |
+| 多租户是假的 | `realm` 只改 `iss` 和 token 路径，数据表里没有租户列，任意 realm 拿到同一份数据 |
+| 团队协作无法表达 | `client_members(cid,uid)` 只有成员关系，没有角色/邀请；加人得逐个应用操作 |
+| 端点爆炸 | 每个资源都有管理员版 + 用户版两套镜像端点 |
+| 死模型 | `resources` / `client_resource` 无任何写入路径 |
+| 身份漂移风险 | `sub` 用的是 username，改名即换身份 |
+
+## 2. 目标模型（GitHub Organization）
+
+一句话：**用户 = 个人账号；组织（group）= 团队；应用（OAuth client）归属于用户或组织；权限只有"组织角色 + 平台管理员"两层。**
+
+### 2.1 归属关系
+
+```
+users ─┬─< groups (owner_id)              建组织的人
+       ├─< group_members (role: owner|member)
+       └─< apps  (owner_type=user, owner_id=user_id)     个人应用
+groups ─< apps (owner_type=group, owner_id=group_id)      组织应用
+```
+
+- 一个应用**有且只有一个 owner**：个人或组织（等价于 GitHub repo 的归属）。
+- 应用可以转移归属（个人 → 组织），转移保留 `client_id` 和密钥（可轮换）。
+- 组织成员两种角色：`owner`（管理组织、成员、所有应用、密钥）、`member`（查看组织与其应用，可创建自己的应用/被授权管理某个应用）。
+
+### 2.2 权限模型（只有两层，删掉 19 个 authority）
+
+```text
+平台层：platform_admin（跨组织，运维用；由部署方指定，不在 UI 里自助授予）
+组织层：owner  → 管理组织、成员、组织内所有应用与密钥
+        member → 读取组织与组织内应用；可创建应用（默认归组织），可管理自己被授权的应用
+应用层：app owner（创建者）/ app admin（组织 owner 可授予）→ 改配置、轮换密钥
+```
+
+- **不再有 per-app 的 roles/authorities 表**，也不再有 `#oauth2.clientHasRole` 这种判断；
+- OAuth 的 `scope` 只用于 **OIDC 用户信息授权**（`openid` / `profile` / `email` / `phone` + 应用自定义 scope），与"谁能在后台改这个应用"完全解耦；
+- 前端权限判断 = 一个函数：`can(user, action, target)`，输入是组织角色与归属关系。
+
+### 2.3 OAuth2 / OIDC
+
+- **一个部署一个 issuer**，删除 `realm`；大客户隔离用独立部署或 per-group issuer 路径（v2.1 再评估）。
+- `sub` = **用户 ID（稳定）**；`preferred_username` = 用户名；`email`/`phone` 按 scope 返回。
+- 公共客户端强制 **PKCE(S256)**，移除 `plain`；支持 `authorization_code` / `refresh_token` / `client_credentials`；隐式模式标记 deprecated（默认关闭，可配置开启以兼容旧接入）。
+- 标准端点（无版本前缀）：`/oauth/authorize`、`/oauth/token`、`/oauth/revoke`、`/oauth/introspect`、`/userinfo`、`/.well-known/openid-configuration`、`/jwks`。
+- 授权记录落库（`oauth_grants`），支持「我的授权」查看/撤销、应用侧查看授权用户。
+
+### 2.4 REST API（v2，扁平）
+
+```
+GET    /v2/me                    PATCH /v2/me              GET /v2/me/grants
+GET    /v2/me/groups             GET   /v2/me/sessions      DELETE /v2/me/sessions/{sid}
+
+GET    /v2/groups                POST /v2/groups
+GET    /v2/groups/{gid}          PATCH /v2/groups/{gid}    DELETE /v2/groups/{gid}
+GET    /v2/groups/{gid}/members  PUT/DELETE /v2/groups/{gid}/members/{uid}
+GET    /v2/groups/{gid}/apps     POST /v2/groups/{gid}/apps
+GET    /v2/apps                  POST /v2/apps              -- 个人应用
+GET    /v2/apps/{aid}            PATCH/DELETE /v2/apps/{aid}
+PUT    /v2/apps/{aid}/secret     GET  /v2/apps/{aid}/grants
+POST   /v2/apps/{aid}/logo       GET  /v2/apps/{aid}/logo
+GET    /v2/apps/{aid}/scope-catalog
+GET    /v2/audit-logs?group_id=&action=
+```
+
+- 分页 `?cursor=&limit=`，响应 `{items, next_cursor}`；
+- 错误体沿用 `{code, message, details}`（前端 i18n 依赖），另加 OAuth 标准字段；
+- **v1 不再保留**（确认无外部接入方；如需保留可加只读兼容层）。
+
+## 3. 数据模型（v2 schema）
+
+见 `v2/server/migrations/0001_schema.sql`。核心表：
+
+| 表 | 说明 |
+| --- | --- |
+| `users` | 全局身份，`sub` 用它 |
+| `groups` | 组织，`slug` 唯一，`owner_id` |
+| `group_members` | `(group_id, user_id, role)`，role: `owner`/`member` |
+| `apps` | OAuth 客户端，`owner_type`+`owner_id` 指向用户或组织 |
+| `app_scopes` | 应用允许的 scope（含自定义）——只是 OAuth 授权范围 |
+| `oauth_grants` | 用户对应用的授权记录 |
+| `sessions` | 登录会话（令牌撤销、设备管理） |
+| `audit_logs` | 审计 |
+| `platform_admins` | 平台运维 |
+
+删除：`authorities`、`role_authority`、`user_role`、`resources`、`client_resource`、`types`、`scopes`（scope 改为 app 内配置 + 固定 OIDC 目录）。
+
+## 4. 前端重构（`v2/web`）
+
+- **Vue 3 + Vite + Quasar 2**（Quasar 1 已 EOL，webpack 4 在 Node 18+ 上有坑）；
+- 视觉不突变：沿用 Material 组件、现有配色/间距/双语文案（`i18n` 文案整体搬过去）；
+- 信息架构改成组织驱动：
+  - 顶栏：当前组织切换器（个人 / 各组织）+ 头像菜单
+  - 侧栏：概览、应用、成员、设置（组织内）；平台管理员额外「用户」「组织」
+  - 个人：账号、我的组织、我的授权、我的会话
+- 逐页迁移、新旧截图对比，全部完成后切换；旧 UI 保留一个版本可回退。
+
+## 5. CI/CD（GitLab）
+
+- 代码迁到 GitLab 仓库；CI 用 GitLab Runner（Docker executor）。
+- 后端：`cargo build --release`（缓存 target）→ 构建镜像 → 推 `$CI_REGISTRY_IMAGE/server:$CI_COMMIT_SHORT_SHA`。
+- 前端：`pnpm build` → 打 nginx 静态镜像 → 推 `$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHORT_SHA`。
+- 部署：k8s Deployment 引用 registry 镜像（digest 固定）+ `imagePullSecret`；PVC 只存上传文件，不参与运行。
+- 仓库内已放 `.gitlab-ci.yml` 与两个 Dockerfile（见 `v2/`）。
+
+## 6. 已定 / 待定
+
+已定（本次决策）：
+1. Group = GitHub 组织，**单层**，无嵌套子组；
+2. 用户可加入多个组织，注册即有个人空间（个人应用归 `owner_type=user`）；
+3. 应用归属唯一 owner（个人或组织），可转移；
+4. 权限只有「组织角色（owner/member）+ 应用 owner/admin + 平台管理员」，删除 per-app roles/authorities；
+5. issuer 单一，删除 realm；`sub` 用用户 ID；
+6. API 直接 v2，不保留 v1；
+7. 前端 Vue3 + Vite + Quasar2，视觉与双语保留。
+
+待定（不影响开工，可后定）：
+- 组织是否需要「邀请链接 + 待接受」流程（v2.0 先做「按用户名/邮箱直接加人 + 通知」）；
+- 是否为组织支持自定义角色（v2.1 评估，表结构预留扩展位）；
+- 大客户的独立 issuer 方案（独立部署 or per-group path）。
