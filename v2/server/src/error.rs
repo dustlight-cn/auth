@@ -4,9 +4,9 @@
 //! status is derived from the numeric code exactly like the legacy `ExceptionController`.
 
 use axum::{
-    Json,
-    http::{StatusCode, header},
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
+    Json,
 };
 use serde::Serialize;
 
@@ -312,4 +312,48 @@ macro_rules! bail {
     ($code:expr, $($arg:tt)+) => {
         return Err($crate::error::ApiError::details($code, format!($($arg)+)))
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+
+    #[test]
+    fn status_is_derived_from_the_code() {
+        assert_eq!(
+            ApiError::new(code::UNAUTHORIZED).status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            ApiError::new(code::ACCESS_DENIED).status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ApiError::new(code::USER_NOT_FOUND).status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            ApiError::new(code::USER_EXISTS).status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            ApiError::new(code::TOO_MANY_REQUESTS).status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            ApiError::new(code::INPUT_INVALID).status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            ApiError::internal("boom").status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[test]
+    fn messages_match_the_legacy_enum() {
+        assert_eq!(code_message(code::CODE_INVALID), "Code invalid");
+        assert_eq!(code_message(code::CAPTCHA_INVALID), "Captcha invalid");
+    }
 }

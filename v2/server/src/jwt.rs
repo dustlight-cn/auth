@@ -3,15 +3,15 @@
 //! Mirrors `JwtAccessTokenConverter` from Spring Security OAuth2 (HMAC disabled, RSA only)
 //! combined with the Nimbus `JWKSet` representation used by `TokenController#getJwk`.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
-use rsa::RsaPublicKey;
-use rsa::pkcs8::DecodePublicKey;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use rsa::pkcs8::DecodePrivateKey;
+use rsa::pkcs8::DecodePublicKey;
 use rsa::pkcs8::EncodePublicKey;
 use rsa::traits::PublicKeyParts;
-use serde_json::{Map, Value, json};
+use rsa::RsaPublicKey;
+use serde_json::{json, Map, Value};
 
 use crate::error::{ApiError, Result};
 
@@ -38,7 +38,9 @@ impl Jwt {
             let private = rsa::RsaPrivateKey::from_pkcs1_pem(signing_pem)
                 .or_else(|_| rsa::RsaPrivateKey::from_pkcs8_pem(signing_pem))
                 .map_err(|e| format!("invalid jwt signing key: {e}"))?;
-            private.to_public_key().to_public_key_pem(rsa::pkcs8::LineEnding::LF)
+            private
+                .to_public_key()
+                .to_public_key_pem(rsa::pkcs8::LineEnding::LF)
                 .map_err(|e| format!("cannot encode public key: {e}"))?
         } else {
             verifier_pem.to_string()

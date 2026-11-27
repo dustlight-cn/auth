@@ -5,11 +5,11 @@ use axum::Json;
 use crate::api::AppJson;
 use axum::extract::{Path, State};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::authn::Principal;
 use crate::authz;
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::models::MemberRole;
 use crate::repo;
 use crate::state::SharedState;
@@ -53,7 +53,10 @@ fn check_slug(slug: &str) -> Result<()> {
 }
 
 /// `GET /v2/groups`
-pub async fn list_groups(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+pub async fn list_groups(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
     let items: Vec<Value> = if principal.is_platform_admin {
         let (rows, _) = repo::list_groups(&state.db, None, 200, None).await?;
         rows.into_iter()
@@ -66,7 +69,9 @@ pub async fn list_groups(State(state): State<SharedState>, principal: Principal)
         let user = principal.require_user()?;
         let rows = repo::groups_for_user(&state.db, user.id).await?;
         rows.into_iter()
-            .map(|(group, role)| serde_json::to_value(group.to_group(Some(role))).unwrap_or(Value::Null))
+            .map(|(group, role)| {
+                serde_json::to_value(group.to_group(Some(role))).unwrap_or(Value::Null)
+            })
             .collect()
     };
     Ok(Json(json!({ "items": items })))
@@ -104,7 +109,9 @@ pub async fn create_group(
         None,
     )
     .await;
-    Ok(Json(serde_json::to_value(group.to_group(Some(MemberRole::Owner)))?))
+    Ok(Json(serde_json::to_value(
+        group.to_group(Some(MemberRole::Owner)),
+    )?))
 }
 
 /// `GET /v2/groups/{gid}`
@@ -139,7 +146,9 @@ pub async fn update_group(
     let group = repo::group_by_id(&state.db, gid)
         .await?
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(Json(serde_json::to_value(group.to_group(Some(MemberRole::Owner)))?))
+    Ok(Json(serde_json::to_value(
+        group.to_group(Some(MemberRole::Owner)),
+    )?))
 }
 
 /// `DELETE /v2/groups/{gid}`
@@ -225,9 +234,14 @@ pub async fn remove_member(
     let target_owner = members
         .iter()
         .any(|m| m.user.uid == Some(uid) && m.role == MemberRole::Owner);
-    let owners = members.iter().filter(|m| m.role == MemberRole::Owner).count();
+    let owners = members
+        .iter()
+        .filter(|m| m.role == MemberRole::Owner)
+        .count();
     if target_owner && owners <= 1 {
-        return Err(ApiError::input_invalid("a group must keep at least one owner"));
+        return Err(ApiError::input_invalid(
+            "a group must keep at least one owner",
+        ));
     }
     repo::remove_group_member(&state.db, gid, uid).await?;
     Ok(Json(json!({ "ok": true })))

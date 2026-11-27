@@ -7,10 +7,10 @@ use crate::api::AppJson;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::authn::{self, Principal};
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::models::{GroupRef, USER_ACTIVE};
 use crate::oauth;
 use crate::repo::{self, AppRow};
@@ -48,7 +48,8 @@ pub async fn console_app(state: &SharedState) -> Result<AppRow> {
 }
 
 fn check_pattern(pattern: &str, value: &str, error: i32) -> Result<()> {
-    let re = regex::Regex::new(pattern).map_err(|e| ApiError::internal(format!("bad pattern: {e}")))?;
+    let re =
+        regex::Regex::new(pattern).map_err(|e| ApiError::internal(format!("bad pattern: {e}")))?;
     if re.is_match(value) {
         Ok(())
     } else {
@@ -57,13 +58,29 @@ fn check_pattern(pattern: &str, value: &str, error: i32) -> Result<()> {
 }
 
 /// `POST /v2/auth/register`
-pub async fn register(State(state): State<SharedState>, AppJson(req): AppJson<RegisterRequest>) -> Result<Json<Value>> {
+pub async fn register(
+    State(state): State<SharedState>,
+    AppJson(req): AppJson<RegisterRequest>,
+) -> Result<Json<Value>> {
     if !state.cfg.rules.allow_registration {
         return Err(ApiError::access_denied("Self registration is disabled"));
     }
-    crate::api::captcha::verify(&state, req.captcha_id.as_deref(), req.captcha_code.as_deref()).await?;
-    check_pattern(&state.cfg.rules.username, &req.username, code::USERNAME_INVALID)?;
-    check_pattern(&state.cfg.rules.password, &req.password, code::PASSWORD_INVALID)?;
+    crate::api::captcha::verify(
+        &state,
+        req.captcha_id.as_deref(),
+        req.captcha_code.as_deref(),
+    )
+    .await?;
+    check_pattern(
+        &state.cfg.rules.username,
+        &req.username,
+        code::USERNAME_INVALID,
+    )?;
+    check_pattern(
+        &state.cfg.rules.password,
+        &req.password,
+        code::PASSWORD_INVALID,
+    )?;
     if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
         check_pattern(&state.cfg.rules.email, email, code::EMAIL_INVALID)?;
     }
@@ -103,7 +120,12 @@ pub async fn login(
     headers: HeaderMap,
     AppJson(req): AppJson<LoginRequest>,
 ) -> Result<Json<Value>> {
-    crate::api::captcha::verify(&state, req.captcha_id.as_deref(), req.captcha_code.as_deref()).await?;
+    crate::api::captcha::verify(
+        &state,
+        req.captcha_id.as_deref(),
+        req.captcha_code.as_deref(),
+    )
+    .await?;
     let user = repo::user_by_login(&state.db, req.login.trim())
         .await?
         .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "Invalid username or password"))?;
@@ -119,10 +141,16 @@ pub async fn login(
             None,
         )
         .await;
-        return Err(ApiError::details(code::UNAUTHORIZED, "Invalid username or password"));
+        return Err(ApiError::details(
+            code::UNAUTHORIZED,
+            "Invalid username or password",
+        ));
     }
     if user.status != USER_ACTIVE {
-        return Err(ApiError::details(code::UNAUTHORIZED, "This account is disabled"));
+        return Err(ApiError::details(
+            code::UNAUTHORIZED,
+            "This account is disabled",
+        ));
     }
     let app = console_app(&state).await?;
     let session_id = uuid::Uuid::new_v4();
@@ -134,7 +162,7 @@ pub async fn login(
     let user_agent = headers
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok());
-    let _ = repo::insert_session(
+    repo::insert_session(
         &state.db,
         session_id,
         user.id,
@@ -144,7 +172,11 @@ pub async fn login(
     )
     .await?;
 
-    let scope = vec!["openid".to_string(), "profile".to_string(), "email".to_string()];
+    let scope = vec![
+        "openid".to_string(),
+        "profile".to_string(),
+        "email".to_string(),
+    ];
     let record = oauth::issue_tokens(
         &state,
         &app,
@@ -192,12 +224,16 @@ pub async fn login(
 pub async fn logout(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
     if let Some(session_id) = principal.token.session_id.as_ref() {
         if let Ok(uuid) = uuid::Uuid::parse_str(session_id) {
-            let _ = repo::revoke_session(&state.db, uuid, principal.user_id().unwrap_or_default()).await;
+            let _ = repo::revoke_session(&state.db, uuid, principal.user_id().unwrap_or_default())
+                .await;
         }
     }
     if let Some(refresh) = principal.token.refresh_token.as_ref() {
         let _ = state.store.remove_refresh(refresh).await;
     }
-    let _ = state.store.remove_access(&principal.token.access_token).await;
+    let _ = state
+        .store
+        .remove_access(&principal.token.access_token)
+        .await;
     Ok(Json(json!({ "ok": true })))
 }

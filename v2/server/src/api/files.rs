@@ -2,14 +2,14 @@
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::authn::Principal;
 use crate::authz;
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::repo;
 use crate::state::SharedState;
 use crate::storage;
@@ -39,14 +39,20 @@ fn image_response(bytes: Vec<u8>, key: &str) -> Response {
 }
 
 /// `GET /v2/users/{uid}/avatar`
-pub async fn get_avatar(State(state): State<SharedState>, Path(uid): Path<i64>) -> Result<Response> {
+pub async fn get_avatar(
+    State(state): State<SharedState>,
+    Path(uid): Path<i64>,
+) -> Result<Response> {
     let user = repo::user_by_id(&state.db, uid)
         .await?
         .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
     let key = user
         .avatar_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(image_response(storage::load(&state.cfg.storage.root, &key)?, &key))
+    Ok(image_response(
+        storage::load(&state.cfg.storage.root, &key)?,
+        &key,
+    ))
 }
 
 /// `PUT /v2/users/{uid}/avatar` -- raw image body (png/jpeg/webp)
@@ -59,7 +65,9 @@ pub async fn put_avatar(
 ) -> Result<Json<Value>> {
     let caller = principal.require_user()?;
     if caller.id != uid && !principal.is_platform_admin {
-        return Err(ApiError::access_denied("You can only change your own avatar"));
+        return Err(ApiError::access_denied(
+            "You can only change your own avatar",
+        ));
     }
     check_size(&state, &body)?;
     let (_, ext) = storage::detect_image(&body)
@@ -82,7 +90,9 @@ pub async fn delete_avatar(
 ) -> Result<Json<Value>> {
     let caller = principal.require_user()?;
     if caller.id != uid && !principal.is_platform_admin {
-        return Err(ApiError::access_denied("You can only change your own avatar"));
+        return Err(ApiError::access_denied(
+            "You can only change your own avatar",
+        ));
     }
     let user = repo::user_by_id(&state.db, uid)
         .await?
@@ -105,7 +115,10 @@ pub async fn get_logo(State(state): State<SharedState>, Path(aid): Path<i64>) ->
     let key = app
         .logo_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(image_response(storage::load(&state.cfg.storage.root, &key)?, &key))
+    Ok(image_response(
+        storage::load(&state.cfg.storage.root, &key)?,
+        &key,
+    ))
 }
 
 /// `PUT /v2/apps/{aid}/logo` -- raw image body (png/jpeg/webp)

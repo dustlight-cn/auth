@@ -6,16 +6,16 @@
 
 use std::collections::BTreeMap;
 
-use axum::Json;
-use axum::http::{HeaderMap, StatusCode, header};
 use axum::extract::State;
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use axum::Json;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use crate::authn::{self, Principal};
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::models::*;
 use crate::repo::{self, AppRow};
 use crate::state::{AppState, SharedState};
@@ -29,7 +29,7 @@ fn now_ms() -> i64 {
 fn scope_list(params: &BTreeMap<String, String>) -> Vec<String> {
     let mut scope = Vec::new();
     if let Some(raw) = params.get("scope") {
-        for item in raw.split(|c: char| c == ' ' || c == ',') {
+        for item in raw.split([' ', ',']) {
             let item = item.trim();
             if !item.is_empty() && !scope.iter().any(|s: &String| s == item) {
                 scope.push(item.to_string());
@@ -70,7 +70,8 @@ pub async fn issue_tokens(
         OwnerType::User => None,
     };
     let access_token = uuid::Uuid::new_v4().to_string();
-    let refresh_token = if user_id.is_some() && app.grant_types.iter().any(|g| g == "refresh_token") {
+    let refresh_token = if user_id.is_some() && app.grant_types.iter().any(|g| g == "refresh_token")
+    {
         Some(uuid::Uuid::new_v4().to_string())
     } else {
         None
@@ -114,7 +115,10 @@ pub async fn id_token(
     claims.insert("sub".into(), json!(user.id.to_string()));
     claims.insert("aud".into(), json!(record.client_id));
     claims.insert("iat".into(), json!(Utc::now().timestamp()));
-    claims.insert("exp".into(), json!((record.expiration / 1000).max(Utc::now().timestamp() + 60)));
+    claims.insert(
+        "exp".into(),
+        json!((record.expiration / 1000).max(Utc::now().timestamp() + 60)),
+    );
     claims.insert("azp".into(), json!(record.client_id));
     if let Some(nonce) = nonce {
         claims.insert("nonce".into(), json!(nonce));
@@ -131,7 +135,10 @@ pub async fn id_token(
             claims.insert("name".into(), json!(user.display_name));
         }
         if user.avatar_key.is_some() {
-            claims.insert("picture".into(), json!(format!("/v2/users/{}/avatar", user.id)));
+            claims.insert(
+                "picture".into(),
+                json!(format!("/v2/users/{}/avatar", user.id)),
+            );
         }
         claims.insert("updated_at".into(), json!(user.updated_at.timestamp()));
     }
@@ -159,13 +166,23 @@ fn pkce_ok(challenge: &str, verifier: &str) -> bool {
 fn append_query(base: &str, params: &[(&str, String)]) -> String {
     let query = params
         .iter()
-        .map(|(k, v)| format!("{}={}", percent_encoding::utf8_percent_encode(k, percent_encoding::NON_ALPHANUMERIC), percent_encoding::utf8_percent_encode(v, percent_encoding::NON_ALPHANUMERIC)))
+        .map(|(k, v)| {
+            format!(
+                "{}={}",
+                percent_encoding::utf8_percent_encode(k, percent_encoding::NON_ALPHANUMERIC),
+                percent_encoding::utf8_percent_encode(v, percent_encoding::NON_ALPHANUMERIC)
+            )
+        })
         .collect::<Vec<_>>()
         .join("&");
     if query.is_empty() {
         return base.to_string();
     }
-    format!("{base}{}{}", if base.contains('?') { '&' } else { '?' }, query)
+    format!(
+        "{base}{}{}",
+        if base.contains('?') { '&' } else { '?' },
+        query
+    )
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -192,8 +209,14 @@ pub async fn authorize_get(
     params: crate::api::Params,
 ) -> Result<Response> {
     let user = principal.require_user()?.clone();
-    let client_id = params.get("client_id").map(|v| v.to_string()).ok_or_else(|| invalid_request("client_id is required"))?;
-    let response_type = params.get("response_type").map(|v| v.to_string()).unwrap_or_else(|| "code".to_string());
+    let client_id = params
+        .get("client_id")
+        .map(|v| v.to_string())
+        .ok_or_else(|| invalid_request("client_id is required"))?;
+    let response_type = params
+        .get("response_type")
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "code".to_string());
     if response_type != "code" {
         return Err(invalid_request("Only response_type=code is supported"));
     }
@@ -203,19 +226,35 @@ pub async fn authorize_get(
     if app.status != 0 {
         return Err(invalid_request("Client is disabled"));
     }
-    let redirect_uri = params.get("redirect_uri").map(|v| v.to_string()).unwrap_or_default();
+    let redirect_uri = params
+        .get("redirect_uri")
+        .map(|v| v.to_string())
+        .unwrap_or_default();
     if !app.redirect_uris.iter().any(|uri| uri == &redirect_uri) {
-        return Err(invalid_request("redirect_uri is not registered for this client"));
+        return Err(invalid_request(
+            "redirect_uri is not registered for this client",
+        ));
     }
     let requested = scope_list(&params.0);
-    let scope = if requested.is_empty() { app.scopes.clone() } else { requested };
-    if let Some(unknown) = scope.iter().find(|s| !app.scopes.iter().any(|allowed| allowed == *s)) {
+    let scope = if requested.is_empty() {
+        app.scopes.clone()
+    } else {
+        requested
+    };
+    if let Some(unknown) = scope
+        .iter()
+        .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
+    {
         return Err(invalid_request(format!("Invalid scope: {unknown}")));
     }
 
     let base = state.base_url(
-        headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
-        headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-host")
+            .and_then(|v| v.to_str().ok()),
         headers.get(header::HOST).and_then(|v| v.to_str().ok()),
     );
     let app_model = repo::to_app(&state.db, &app).await?;
@@ -230,7 +269,17 @@ pub async fn authorize_get(
         .unwrap_or(false);
     if consented {
         let grant = existing.expect("checked above");
-        let issued = issue_code(&state, &app, &user, &grant, &redirect_uri, &scope, &params.0, nonce).await?;
+        let issued = issue_code(
+            &state,
+            &app,
+            &user,
+            &grant,
+            &redirect_uri,
+            &scope,
+            &params.0,
+            nonce,
+        )
+        .await?;
         let mut query = vec![("code", issued)];
         if let Some(state_param) = state_param {
             query.push(("state", state_param));
@@ -250,7 +299,10 @@ pub async fn authorize_get(
     let pending = PendingAuthorization {
         client_id: app.client_id.clone(),
         app_id: app.id,
-        group_id: match app.owner_kind() { OwnerType::Group => Some(app.owner_id), OwnerType::User => None },
+        group_id: match app.owner_kind() {
+            OwnerType::Group => Some(app.owner_id),
+            OwnerType::User => None,
+        },
         redirect_uri: redirect_uri.clone(),
         scope: scope.clone(),
         state: state_param,
@@ -299,7 +351,10 @@ async fn issue_code(
         user_id: user.id,
         app_id: app.id,
         client_id: app.client_id.clone(),
-        group_id: match app.owner_kind() { OwnerType::Group => Some(app.owner_id), OwnerType::User => None },
+        group_id: match app.owner_kind() {
+            OwnerType::Group => Some(app.owner_id),
+            OwnerType::User => None,
+        },
         grant_id: Some(grant.id),
         redirect_uri: redirect_uri.to_string(),
         scope: scope.to_vec(),
@@ -322,14 +377,17 @@ pub async fn authorize_post(
     body: axum::body::Bytes,
 ) -> Result<Response> {
     let user = principal.require_user()?.clone();
-    let sid = cookie_value(&headers, SESSION_COOKIE).ok_or_else(|| invalid_request("No pending authorization"))?;
+    let sid = cookie_value(&headers, SESSION_COOKIE)
+        .ok_or_else(|| invalid_request("No pending authorization"))?;
     let pending = state
         .store
         .get_pending(&sid)
         .await?
         .ok_or_else(|| invalid_request("Authorization request expired"))?;
     if pending.user_id != user.id {
-        return Err(invalid_request("Authorization request belongs to another user"));
+        return Err(invalid_request(
+            "Authorization request belongs to another user",
+        ));
     }
     state.store.del_pending(&sid).await?;
 
@@ -419,41 +477,69 @@ pub async fn authorize_post(
 pub async fn token_endpoint(
     State(state): State<SharedState>,
     headers: HeaderMap,
-    mut params: crate::api::Params,
+    params: crate::api::Params,
 ) -> Result<Response> {
     // client authentication: Basic header, or client_id/client_secret in the body
     let app = if headers.contains_key(header::AUTHORIZATION) {
-        authn::authenticate_client(&state, headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())).await?
+        authn::authenticate_client(
+            &state,
+            headers
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok()),
+        )
+        .await?
     } else {
-        if let (Some(client_id), Some(secret)) = (params.get("client_id").map(|v| v.to_string()), params.get("client_secret").map(|v| v.to_string())) {
+        if let (Some(client_id), Some(secret)) = (
+            params.get("client_id").map(|v| v.to_string()),
+            params.get("client_secret").map(|v| v.to_string()),
+        ) {
             let app = repo::app_by_client_id(&state.db, &client_id)
                 .await?
                 .ok_or_else(|| invalid_request("Unknown client"))?;
-            if app.is_public || app.client_secret_hash.as_deref().map(|hash| authn::verify_password(&secret, hash)).unwrap_or(false) {
+            if app.is_public
+                || app
+                    .client_secret_hash
+                    .as_deref()
+                    .map(|hash| authn::verify_password(&secret, hash))
+                    .unwrap_or(false)
+            {
                 app
             } else {
                 return Err(invalid_request("Invalid client credentials"));
             }
         } else {
-            return Err(ApiError::details(code::UNAUTHORIZED, "Client authentication required"));
+            return Err(ApiError::details(
+                code::UNAUTHORIZED,
+                "Client authentication required",
+            ));
         }
     };
-    let grant_type = params.get("grant_type").map(|v| v.to_string()).unwrap_or_default();
+    let grant_type = params
+        .get("grant_type")
+        .map(|v| v.to_string())
+        .unwrap_or_default();
 
     match grant_type.as_str() {
         "authorization_code" => {
-            let code_value = params.get("code").map(|v| v.to_string()).ok_or_else(|| invalid_request("code is required"))?;
+            let code_value = params
+                .get("code")
+                .map(|v| v.to_string())
+                .ok_or_else(|| invalid_request("code is required"))?;
             let stored = state
                 .store
                 .take_code(&code_value)
                 .await?
                 .ok_or_else(|| invalid_request("Invalid or expired authorization code"))?;
             if stored.client_id != app.client_id {
-                return Err(invalid_request("Authorization code was issued to another client"));
+                return Err(invalid_request(
+                    "Authorization code was issued to another client",
+                ));
             }
             if let Some(redirect_uri) = params.get("redirect_uri") {
-                if redirect_uri != &stored.redirect_uri {
-                    return Err(invalid_request("redirect_uri does not match the authorization request"));
+                if *redirect_uri != stored.redirect_uri {
+                    return Err(invalid_request(
+                        "redirect_uri does not match the authorization request",
+                    ));
                 }
             }
             if let Some(challenge) = stored.code_challenge.as_deref() {
@@ -483,31 +569,54 @@ pub async fn token_endpoint(
             let mut response = record.to_response();
             if stored.scope.iter().any(|s| s == "openid") {
                 let base = state.base_url(
-                    headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
-                    headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
+                    headers
+                        .get("x-forwarded-proto")
+                        .and_then(|v| v.to_str().ok()),
+                    headers
+                        .get("x-forwarded-host")
+                        .and_then(|v| v.to_str().ok()),
                     headers.get(header::HOST).and_then(|v| v.to_str().ok()),
                 );
-                let issuer = if state.cfg.oidc.issuer.trim().is_empty() { base } else { state.cfg.oidc.issuer.clone() };
-                let token = id_token(&state, &record, &user, &issuer, stored.nonce.as_deref(), None).await?;
+                let issuer = if state.cfg.oidc.issuer.trim().is_empty() {
+                    base
+                } else {
+                    state.cfg.oidc.issuer.clone()
+                };
+                let token = id_token(
+                    &state,
+                    &record,
+                    &user,
+                    &issuer,
+                    stored.nonce.as_deref(),
+                    None,
+                )
+                .await?;
                 response.extra.insert("id_token".into(), json!(token));
             }
             Ok(json_response(serde_json::to_value(response)?))
         }
         "refresh_token" => {
-            let refresh = params.get("refresh_token").map(|v| v.to_string()).ok_or_else(|| invalid_request("refresh_token is required"))?;
+            let refresh = params
+                .get("refresh_token")
+                .map(|v| v.to_string())
+                .ok_or_else(|| invalid_request("refresh_token is required"))?;
             let existing = state
                 .store
                 .read_refresh(&refresh)
                 .await?
                 .ok_or_else(|| invalid_request("Invalid refresh token"))?;
             if existing.client_id != app.client_id {
-                return Err(invalid_request("Refresh token was issued to another client"));
+                return Err(invalid_request(
+                    "Refresh token was issued to another client",
+                ));
             }
             if existing.is_expired() {
                 let _ = state.store.remove_refresh(&refresh).await;
                 return Err(invalid_request("Refresh token expired"));
             }
-            let user_id = existing.user_id.ok_or_else(|| invalid_request("Refresh token has no user"))?;
+            let user_id = existing
+                .user_id
+                .ok_or_else(|| invalid_request("Refresh token has no user"))?;
             let user = repo::user_by_id(&state.db, user_id)
                 .await?
                 .ok_or_else(|| invalid_request("User no longer exists"))?;
@@ -518,15 +627,31 @@ pub async fn token_endpoint(
             }
             let _ = state.store.remove_access(&existing.access_token).await;
             let _ = state.store.remove_refresh(&refresh).await;
-            let record = issue_tokens(&state, &app, Some(user.id), scope.clone(), existing.session_id.clone(), existing.grant_id).await?;
+            let record = issue_tokens(
+                &state,
+                &app,
+                Some(user.id),
+                scope.clone(),
+                existing.session_id.clone(),
+                existing.grant_id,
+            )
+            .await?;
             let mut response = record.to_response();
             if scope.iter().any(|s| s == "openid") {
                 let base = state.base_url(
-                    headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
-                    headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
+                    headers
+                        .get("x-forwarded-proto")
+                        .and_then(|v| v.to_str().ok()),
+                    headers
+                        .get("x-forwarded-host")
+                        .and_then(|v| v.to_str().ok()),
                     headers.get(header::HOST).and_then(|v| v.to_str().ok()),
                 );
-                let issuer = if state.cfg.oidc.issuer.trim().is_empty() { base } else { state.cfg.oidc.issuer.clone() };
+                let issuer = if state.cfg.oidc.issuer.trim().is_empty() {
+                    base
+                } else {
+                    state.cfg.oidc.issuer.clone()
+                };
                 let token = id_token(&state, &record, &user, &issuer, None, None).await?;
                 response.extra.insert("id_token".into(), json!(token));
             }
@@ -534,11 +659,20 @@ pub async fn token_endpoint(
         }
         "client_credentials" => {
             if !app.grant_types.iter().any(|g| g == "client_credentials") {
-                return Err(invalid_request("client_credentials is not enabled for this client"));
+                return Err(invalid_request(
+                    "client_credentials is not enabled for this client",
+                ));
             }
             let requested = scope_list(&params.0);
-            let scope = if requested.is_empty() { app.scopes.clone() } else { requested };
-            if let Some(unknown) = scope.iter().find(|s| !app.scopes.iter().any(|allowed| allowed == *s)) {
+            let scope = if requested.is_empty() {
+                app.scopes.clone()
+            } else {
+                requested
+            };
+            if let Some(unknown) = scope
+                .iter()
+                .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
+            {
                 return Err(invalid_request(format!("Invalid scope: {unknown}")));
             }
             let record = issue_tokens(&state, &app, None, scope, None, None).await?;
@@ -557,7 +691,15 @@ pub async fn revoke(
     params: crate::api::Params,
 ) -> Result<Response> {
     let app = if headers.contains_key(header::AUTHORIZATION) {
-        Some(authn::authenticate_client(&state, headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())).await?)
+        Some(
+            authn::authenticate_client(
+                &state,
+                headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok()),
+            )
+            .await?,
+        )
     } else {
         None
     };
@@ -613,7 +755,10 @@ pub async fn userinfo(
     State(state): State<SharedState>,
     principal: Principal,
 ) -> Result<Json<Value>> {
-    let user = principal.user.as_ref().ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "userinfo requires a user token"))?;
+    let user = principal
+        .user
+        .as_ref()
+        .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "userinfo requires a user token"))?;
     let scope = &principal.token.scope;
     let mut claims = Map::new();
     claims.insert("sub".into(), json!(user.id.to_string()));
@@ -623,7 +768,10 @@ pub async fn userinfo(
             claims.insert("name".into(), json!(user.display_name));
         }
         if user.avatar_key.is_some() {
-            claims.insert("picture".into(), json!(format!("/v2/users/{}/avatar", user.id)));
+            claims.insert(
+                "picture".into(),
+                json!(format!("/v2/users/{}/avatar", user.id)),
+            );
         }
         claims.insert("updated_at".into(), json!(user.updated_at.timestamp()));
     }
@@ -644,16 +792,21 @@ pub async fn userinfo(
 }
 
 /// `GET /.well-known/openid-configuration`
-pub async fn discovery(
-    State(state): State<SharedState>,
-    headers: HeaderMap,
-) -> Json<Value> {
+pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> Json<Value> {
     let base = state.base_url(
-        headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
-        headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-host")
+            .and_then(|v| v.to_str().ok()),
         headers.get(header::HOST).and_then(|v| v.to_str().ok()),
     );
-    let issuer = if state.cfg.oidc.issuer.trim().is_empty() { base.clone() } else { state.cfg.oidc.issuer.clone() };
+    let issuer = if state.cfg.oidc.issuer.trim().is_empty() {
+        base.clone()
+    } else {
+        state.cfg.oidc.issuer.clone()
+    };
     Json(json!({
         "issuer": issuer,
         "authorization_endpoint": format!("{base}/oauth/authorize"),
@@ -684,4 +837,38 @@ pub async fn jwks(State(state): State<SharedState>) -> Response {
         state.jwt.jwk_set().to_string(),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_s256_matches_the_reference_implementation() {
+        // RFC 7636 appendix B
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        assert!(pkce_ok(challenge, verifier));
+        assert!(!pkce_ok(challenge, "wrong-verifier"));
+    }
+
+    #[test]
+    fn scopes_are_split_on_space_and_comma() {
+        let mut params = std::collections::BTreeMap::new();
+        params.insert("scope".to_string(), "openid,profile  email".to_string());
+        assert_eq!(scope_list(&params), vec!["openid", "profile", "email"]);
+    }
+
+    #[test]
+    fn query_strings_are_appended_correctly() {
+        assert_eq!(append_query("https://a/cb", &[]), "https://a/cb");
+        assert_eq!(
+            append_query("https://a/cb", &[("code", "x y".to_string())]),
+            "https://a/cb?code=x%20y"
+        );
+        assert_eq!(
+            append_query("https://a/cb?x=1", &[("code", "1".to_string())]),
+            "https://a/cb?x=1&code=1"
+        );
+    }
 }

@@ -36,7 +36,11 @@ impl OwnerType {
     }
 
     pub fn from_i16(value: i16) -> Self {
-        if value == 1 { OwnerType::Group } else { OwnerType::User }
+        if value == 1 {
+            OwnerType::Group
+        } else {
+            OwnerType::User
+        }
     }
 }
 
@@ -56,7 +60,11 @@ impl MemberRole {
     }
 
     pub fn from_i16(value: i16) -> Self {
-        if value == 0 { MemberRole::Owner } else { MemberRole::Member }
+        if value == 0 {
+            MemberRole::Owner
+        } else {
+            MemberRole::Member
+        }
     }
 }
 
@@ -231,7 +239,11 @@ impl TokenRecord {
             return -1;
         }
         let left = self.expiration - Utc::now().timestamp_millis();
-        if left < 0 { 0 } else { left / 1000 }
+        if left < 0 {
+            0
+        } else {
+            left / 1000
+        }
     }
 
     pub fn is_expired(&self) -> bool {

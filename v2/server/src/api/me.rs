@@ -6,11 +6,11 @@ use crate::api::AppJson;
 use axum::extract::{Path, State};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::authn::{self, Principal};
-use crate::error::{ApiError, Result, code};
-use crate::models::{GroupRef, Grant};
+use crate::error::{code, ApiError, Result};
+use crate::models::{Grant, GroupRef};
 use crate::repo;
 use crate::state::SharedState;
 
@@ -39,7 +39,9 @@ pub async fn get_me(State(state): State<SharedState>, principal: Principal) -> R
             role,
         })
         .collect::<Vec<_>>();
-    Ok(Json(serde_json::to_value(user.to_user(Some(groups), principal.is_platform_admin))?))
+    Ok(Json(serde_json::to_value(
+        user.to_user(Some(groups), principal.is_platform_admin),
+    )?))
 }
 
 /// `PATCH /v2/me`
@@ -51,7 +53,9 @@ pub async fn patch_me(
     let user = principal.require_user()?;
     if let Some(display_name) = req.display_name.as_deref() {
         if display_name.trim().is_empty() || display_name.chars().count() > 64 {
-            return Err(ApiError::input_invalid("display_name must be 1..64 characters"));
+            return Err(ApiError::input_invalid(
+                "display_name must be 1..64 characters",
+            ));
         }
     }
     if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
@@ -71,7 +75,9 @@ pub async fn patch_me(
     let updated = repo::user_by_id(&state.db, user.id)
         .await?
         .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
-    Ok(Json(serde_json::to_value(updated.to_user(None, principal.is_platform_admin))?))
+    Ok(Json(serde_json::to_value(
+        updated.to_user(None, principal.is_platform_admin),
+    )?))
 }
 
 /// `PUT /v2/me/password`
@@ -85,7 +91,10 @@ pub async fn change_password(
         return Err(ApiError::new(code::PASSWORD_INVALID));
     }
     if req.old_password == req.new_password {
-        return Err(ApiError::details(code::UPDATE_PASSWORD_FAIL_ORIGINAL_PASSWORD, "New password must differ"));
+        return Err(ApiError::details(
+            code::UPDATE_PASSWORD_FAIL_ORIGINAL_PASSWORD,
+            "New password must differ",
+        ));
     }
     let re = regex::Regex::new(&state.cfg.rules.password)
         .map_err(|e| ApiError::internal(format!("bad password pattern: {e}")))?;
@@ -109,18 +118,26 @@ pub async fn change_password(
 }
 
 /// `GET /v2/me/groups`
-pub async fn my_groups(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+pub async fn my_groups(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     let groups = repo::groups_for_user(&state.db, user.id).await?;
     let items: Vec<Value> = groups
         .into_iter()
-        .map(|(group, role)| serde_json::to_value(group.to_group(Some(role))).unwrap_or(Value::Null))
+        .map(|(group, role)| {
+            serde_json::to_value(group.to_group(Some(role))).unwrap_or(Value::Null)
+        })
         .collect();
     Ok(Json(json!({ "items": items })))
 }
 
 /// `GET /v2/me/grants`
-pub async fn my_grants(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+pub async fn my_grants(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     let rows = repo::grants_for_user(&state.db, user.id).await?;
     let mut items: Vec<Grant> = Vec::new();
@@ -159,28 +176,39 @@ struct SessionInfo {
 }
 
 /// `GET /v2/me/sessions`
-pub async fn my_sessions(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+pub async fn my_sessions(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
     let user = principal.require_user()?;
-    let rows: Vec<(uuid::Uuid, String, Option<String>, Option<String>, DateTime<Utc>, DateTime<Utc>)> =
-        sqlx::query_as(
-            "SELECT id, client_id, ip::text, user_agent, created_at, last_seen_at FROM sessions \
+    let rows: Vec<(
+        uuid::Uuid,
+        String,
+        Option<String>,
+        Option<String>,
+        DateTime<Utc>,
+        DateTime<Utc>,
+    )> = sqlx::query_as(
+        "SELECT id, client_id, ip::text, user_agent, created_at, last_seen_at FROM sessions \
              WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_seen_at DESC",
-        )
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?;
+    )
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
     let current = principal.token.session_id.clone();
     let items: Vec<SessionInfo> = rows
         .into_iter()
-        .map(|(id, client_id, ip, user_agent, created_at, last_seen_at)| SessionInfo {
-            sid: id.to_string(),
-            current: current.as_deref() == Some(&id.to_string()),
-            client_id,
-            ip,
-            user_agent,
-            created_at,
-            last_seen_at,
-        })
+        .map(
+            |(id, client_id, ip, user_agent, created_at, last_seen_at)| SessionInfo {
+                sid: id.to_string(),
+                current: current.as_deref() == Some(&id.to_string()),
+                client_id,
+                ip,
+                user_agent,
+                created_at,
+                last_seen_at,
+            },
+        )
         .collect();
     Ok(Json(serde_json::to_value(items)?))
 }
@@ -192,7 +220,8 @@ pub async fn revoke_session(
     Path(sid): Path<String>,
 ) -> Result<Json<Value>> {
     let user = principal.require_user()?;
-    let uuid = uuid::Uuid::parse_str(&sid).map_err(|_| ApiError::input_invalid("invalid session id"))?;
+    let uuid =
+        uuid::Uuid::parse_str(&sid).map_err(|_| ApiError::input_invalid("invalid session id"))?;
     if !repo::revoke_session(&state.db, uuid, user.id).await? {
         return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
     }

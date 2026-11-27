@@ -46,6 +46,7 @@ fn de_id<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
 }
 
 /// `i64` <-> JSON string
+#[allow(clippy::module_inception)]
 pub mod id {
     use super::*;
 
@@ -116,8 +117,7 @@ pub mod id_vec_opt {
         #[derive(serde::Deserialize)]
         struct Helper(#[serde(deserialize_with = "de_id")] i64);
 
-        Ok(Option::<Vec<Helper>>::deserialize(d)?
-            .map(|v| v.into_iter().map(|h| h.0).collect()))
+        Ok(Option::<Vec<Helper>>::deserialize(d)?.map(|v| v.into_iter().map(|h| h.0).collect()))
     }
 }
 
@@ -139,7 +139,14 @@ mod tests {
     #[test]
     fn roundtrip() {
         let t: T = serde_json::from_str(r#"{"a":"5","b":null,"c":[1,"2"]}"#).unwrap();
-        assert_eq!(t, T { a: 5, b: None, c: vec![1, 2] });
+        assert_eq!(
+            t,
+            T {
+                a: 5,
+                b: None,
+                c: vec![1, 2]
+            }
+        );
         assert_eq!(
             serde_json::to_string(&t).unwrap(),
             r#"{"a":"5","b":null,"c":["1","2"]}"#

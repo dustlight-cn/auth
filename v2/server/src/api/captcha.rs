@@ -7,9 +7,9 @@
 use axum::extract::State;
 use axum::Json;
 use rand::Rng;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::state::SharedState;
 
 const ALPHABET: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ";
@@ -22,7 +22,9 @@ fn random_code(length: usize) -> String {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Render the code as an SVG image with noise lines and dots.
@@ -102,7 +104,9 @@ pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>)
     if !state.cfg.captcha.enabled {
         return Ok(());
     }
-    let id = id.filter(|v| !v.trim().is_empty()).ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
+    let id = id
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
     let answer = answer
         .filter(|v| !v.trim().is_empty())
         .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
@@ -118,5 +122,35 @@ pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>)
         Ok(())
     } else {
         Err(ApiError::new(code::CAPTCHA_INVALID))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_an_svg_with_every_character() {
+        let svg = render_svg("aB3z");
+        assert!(svg.starts_with("<svg"));
+        assert!(svg.ends_with("</svg>"));
+        for ch in ["a", "B", "3", "z"] {
+            assert!(
+                svg.contains(&format!(">{ch}</text>")),
+                "missing {ch} in {svg}"
+            );
+        }
+    }
+
+    #[test]
+    fn codes_avoid_ambiguous_characters() {
+        for _ in 0..64 {
+            let code = random_code(4);
+            assert_eq!(code.len(), 4);
+            assert!(
+                !code.contains(['0', 'O', 'o', '1', 'l', 'I']),
+                "ambiguous character in {code}"
+            );
+        }
     }
 }

@@ -4,6 +4,10 @@
 #   CI_REGISTRY_USER / CI_REGISTRY_PASSWORD   provided automatically by GitLab
 #   KUBE_CONFIG                               kubeconfig of the target cluster (deploy stage only)
 # Everything else comes from GitLab's predefined variables.
+#
+# The `test` stage mirrors exactly what has been verified locally:
+#   cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked
+#   npm ci && npm run build
 
 stages: [test, image, deploy]
 
@@ -25,6 +29,7 @@ test:server:
     key: cargo-v2
     paths: [".cargo/registry", "v2/server/target"]
   script:
+    - rustup component add rustfmt clippy
     - cd v2/server
     - cargo fmt --check
     - cargo clippy --all-targets -- -D warnings
@@ -36,15 +41,15 @@ test:web:
   stage: test
   image: node:20-alpine
   cache:
-    key: pnpm-v2
-    paths: [".pnpm-store"]
+    key: npm-v2
+    paths: [".npm"]
   script:
-    - corepack enable
     - cd v2/web
-    - pnpm config set store-dir "$CI_PROJECT_DIR/.pnpm-store"
-    - pnpm install --frozen-lockfile
-    - pnpm run type-check || true
-    - pnpm run build
+    - npm ci --no-audit --no-fund
+    - npm run build
+  artifacts:
+    paths: ["v2/web/dist"]
+    expire_in: 1 week
   rules:
     - changes: ["v2/web/**/*", "v2/web/*"]
 
@@ -53,7 +58,7 @@ image:server:
   stage: image
   image: docker:27
   services: ["docker:27-dind"]
-  needs: []
+  needs: ["test:server"]
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker build -f v2/server/Dockerfile -t "$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$SERVER_IMAGE:latest" v2/server
@@ -67,7 +72,7 @@ image:web:
   stage: image
   image: docker:27
   services: ["docker:27-dind"]
-  needs: []
+  needs: ["test:web"]
   script:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker build -f v2/web/Dockerfile -t "$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$WEB_IMAGE:latest" v2/web
@@ -87,9 +92,9 @@ deploy:dev:
     name: dev
   script:
     - mkdir -p ~/.kube && echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
-    - kubectl -n auth-v2 set image deploy/auth-server server="$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA" --record=false
-    - kubectl -n auth-v2 set image deploy/auth-web web="$WEB_IMAGE:$CI_COMMIT_SHORT_SHA" --record=false
-    - kubectl -n auth-v2 rollout status deploy/auth-server --timeout=180s
-    - kubectl -n auth-v2 rollout status deploy/auth-web --timeout=120s
+    - kubectl -n agent set image deploy/auth-server-v2 server="$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - kubectl -n agent set image deploy/auth-web web="$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - kubectl -n agent rollout status deploy/auth-server-v2 --timeout=180s
+    - kubectl -n agent rollout status deploy/auth-web --timeout=120s
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

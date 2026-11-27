@@ -2,8 +2,8 @@
 
 pub mod admin;
 pub mod apps;
-pub mod captcha;
 pub mod auth;
+pub mod captcha;
 pub mod docs;
 pub mod files;
 pub mod groups;
@@ -12,14 +12,14 @@ pub mod password;
 
 use std::collections::BTreeMap;
 
-use axum::Router;
 use axum::extract::{FromRequest, Request};
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
+use axum::Router;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::state::SharedState;
 
 /// `Json` extractor that reports failures with the project error envelope instead of axum's
@@ -41,7 +41,9 @@ where
                 let message = match rejection {
                     JsonRejection::JsonDataError(err) => err.body_text(),
                     JsonRejection::JsonSyntaxError(err) => err.body_text(),
-                    JsonRejection::MissingJsonContentType(_) => "Content-Type must be application/json".to_string(),
+                    JsonRejection::MissingJsonContentType(_) => {
+                        "Content-Type must be application/json".to_string()
+                    }
                     other => other.body_text(),
                 };
                 Err(ApiError::details(code::INPUT_INVALID, message))
@@ -62,7 +64,9 @@ impl Params {
         self.get(key)
             .filter(|v| !v.is_empty())
             .map(|v| v.to_string())
-            .ok_or_else(|| ApiError::details(code::INPUT_INVALID, format!("Missing parameter: {key}")))
+            .ok_or_else(|| {
+                ApiError::details(code::INPUT_INVALID, format!("Missing parameter: {key}"))
+            })
     }
 
     pub fn bool(&self, key: &str) -> bool {
@@ -162,7 +166,10 @@ pub fn router(state: SharedState) -> Router {
         .route("/v2/me/sessions", get(me::my_sessions))
         .route("/v2/me/sessions/{sid}", delete(me::revoke_session))
         // ------------------------------------------------------------ groups
-        .route("/v2/groups", get(groups::list_groups).post(groups::create_group))
+        .route(
+            "/v2/groups",
+            get(groups::list_groups).post(groups::create_group),
+        )
         .route(
             "/v2/groups/{gid}",
             get(groups::get_group)
@@ -179,13 +186,21 @@ pub fn router(state: SharedState) -> Router {
             get(apps::list_group_apps).post(apps::create_group_app),
         )
         // ------------------------------------------------------------ apps
-        .route("/v2/apps", get(apps::list_my_apps).post(apps::create_personal_app))
+        .route(
+            "/v2/apps",
+            get(apps::list_my_apps).post(apps::create_personal_app),
+        )
         .route(
             "/v2/apps/{aid}",
-            get(apps::get_app).patch(apps::update_app).delete(apps::delete_app),
+            get(apps::get_app)
+                .patch(apps::update_app)
+                .delete(apps::delete_app),
         )
         .route("/v2/apps/{aid}/secret", put(apps::rotate_secret))
-        .route("/v2/apps/{aid}/logo", get(files::get_logo).put(files::put_logo))
+        .route(
+            "/v2/apps/{aid}/logo",
+            get(files::get_logo).put(files::put_logo),
+        )
         .route(
             "/v2/users/{uid}/avatar",
             get(files::get_avatar)
@@ -194,7 +209,10 @@ pub fn router(state: SharedState) -> Router {
         )
         // ------------------------------------------------------------ platform admin
         .route("/v2/admin/users", get(admin::list_users))
-        .route("/v2/admin/users/{uid}", patch(admin::set_user_status).delete(admin::delete_user))
+        .route(
+            "/v2/admin/users/{uid}",
+            patch(admin::set_user_status).delete(admin::delete_user),
+        )
         .route("/v2/admin/groups", get(admin::list_groups))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))

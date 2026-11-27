@@ -46,7 +46,7 @@ T+W+NDb5nbMaOMb4bcQYP/7+CYfbtzv64f05KEwjTv4kT0F3OgUD1ggor5hxUuEP
 BwIDAQAB
 -----END PUBLIC KEY-----"#;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub server: ServerConfig,
@@ -61,25 +61,6 @@ pub struct Config {
     pub captcha: CaptchaConfig,
     pub rules: RuleConfig,
     pub log: LogConfig,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            database: DatabaseConfig::default(),
-            redis: RedisConfig::default(),
-            jwt: JwtConfig::default(),
-            oidc: OidcConfig::default(),
-            storage: StorageConfig::default(),
-            token: TokenConfig::default(),
-            mail: MailConfig::default(),
-            codes: CodeConfig::default(),
-            captcha: CaptchaConfig::default(),
-            rules: RuleConfig::default(),
-            log: LogConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,17 +132,11 @@ impl Default for JwtConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OidcConfig {
     /// Empty = derived from the request.
     pub issuer: String,
-}
-
-impl Default for OidcConfig {
-    fn default() -> Self {
-        Self { issuer: String::new() }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -250,7 +225,11 @@ pub struct CodeConfig {
 
 impl Default for CodeConfig {
     fn default() -> Self {
-        Self { ttl: 900, dev_expose: false, per_hour: 5 }
+        Self {
+            ttl: 900,
+            dev_expose: false,
+            per_hour: 5,
+        }
     }
 }
 
@@ -265,7 +244,10 @@ pub struct CaptchaConfig {
 
 impl Default for CaptchaConfig {
     fn default() -> Self {
-        Self { enabled: false, ttl: 300 }
+        Self {
+            enabled: false,
+            ttl: 300,
+        }
     }
 }
 
@@ -298,7 +280,9 @@ pub struct LogConfig {
 
 impl Default for LogConfig {
     fn default() -> Self {
-        Self { level: "info".into() }
+        Self {
+            level: "info".into(),
+        }
     }
 }
 
@@ -319,7 +303,9 @@ impl Config {
         };
         config.apply_env();
         if config.jwt.signing_key.trim().is_empty() {
-            tracing::warn!("jwt.signing_key is empty: falling back to the built-in development key");
+            tracing::warn!(
+                "jwt.signing_key is empty: falling back to the built-in development key"
+            );
             config.jwt.signing_key = DEFAULT_SIGNING_KEY.to_string();
         }
         if config.jwt.verifier_key.trim().is_empty() {
@@ -338,25 +324,54 @@ impl Config {
         fn env(key: &str) -> Option<String> {
             std::env::var(key).ok().filter(|v| !v.is_empty())
         }
-        if let Some(v) = env("DATABASE_URL") { self.database.url = v; }
-        if let Some(v) = env("REDIS_URL") { self.redis.url = v; }
-        if let Some(v) = env("SERVER_HOST") { self.server.host = v; }
-        if let Some(v) = env("SERVER_PORT").and_then(|v| v.parse().ok()) { self.server.port = v; }
-        if let Some(v) = env("AUTH_PUBLIC_URL") { self.server.public_url = v; }
-        if let Some(v) = env("OIDC_ISSUER") { self.oidc.issuer = v; }
-        if let Some(v) = env("JWT_SIGNING_KEY") { self.jwt.signing_key = read_or_value(&v); }
-        if let Some(v) = env("JWT_VERIFIER_KEY") { self.jwt.verifier_key = read_or_value(&v); }
-        if let Some(v) = env("STORAGE_ROOT") { self.storage.root = v; }
-        if let Some(v) = env("RUST_LOG") { self.log.level = v; }
-        if let Some(v) = env("AUTH_MAIL_MODE") { self.mail.mode = v; }
-        if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") { self.codes.dev_expose = v == "1" || v == "true"; }
-        if let Some(v) = env("AUTH_CAPTCHA_ENABLED") { self.captcha.enabled = v == "1" || v == "true"; }
+        if let Some(v) = env("DATABASE_URL") {
+            self.database.url = v;
+        }
+        if let Some(v) = env("REDIS_URL") {
+            self.redis.url = v;
+        }
+        if let Some(v) = env("SERVER_HOST") {
+            self.server.host = v;
+        }
+        if let Some(v) = env("SERVER_PORT").and_then(|v| v.parse().ok()) {
+            self.server.port = v;
+        }
+        if let Some(v) = env("AUTH_PUBLIC_URL") {
+            self.server.public_url = v;
+        }
+        if let Some(v) = env("OIDC_ISSUER") {
+            self.oidc.issuer = v;
+        }
+        if let Some(v) = env("JWT_SIGNING_KEY") {
+            self.jwt.signing_key = read_or_value(&v);
+        }
+        if let Some(v) = env("JWT_VERIFIER_KEY") {
+            self.jwt.verifier_key = read_or_value(&v);
+        }
+        if let Some(v) = env("STORAGE_ROOT") {
+            self.storage.root = v;
+        }
+        if let Some(v) = env("RUST_LOG") {
+            self.log.level = v;
+        }
+        if let Some(v) = env("AUTH_MAIL_MODE") {
+            self.mail.mode = v;
+        }
+        if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") {
+            self.codes.dev_expose = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_CAPTCHA_ENABLED") {
+            self.captcha.enabled = v == "1" || v == "true";
+        }
     }
 }
 
 /// `@/path/to/key.pem` or `file:/path` reads the value from disk, otherwise it is used as-is.
 fn read_or_value(value: &str) -> String {
-    match value.strip_prefix('@').or_else(|| value.strip_prefix("file:")) {
+    match value
+        .strip_prefix('@')
+        .or_else(|| value.strip_prefix("file:"))
+    {
         Some(path) => std::fs::read_to_string(path).unwrap_or_else(|_| value.to_string()),
         None => value.replace("\\n", "\n"),
     }

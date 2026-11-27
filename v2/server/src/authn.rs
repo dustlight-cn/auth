@@ -3,7 +3,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
-use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 
 use crate::error::{ApiError, Result};
 use crate::models::{TokenRecord, USER_ACTIVE};
@@ -118,15 +118,25 @@ pub fn parse_basic(header: Option<&str>) -> Option<(String, Option<String>)> {
         None => (text, None),
     };
     Some((
-        percent_encoding::percent_decode_str(&user).decode_utf8_lossy().to_string(),
-        pass.map(|pass| percent_encoding::percent_decode_str(&pass).decode_utf8_lossy().to_string()),
+        percent_encoding::percent_decode_str(&user)
+            .decode_utf8_lossy()
+            .to_string(),
+        pass.map(|pass| {
+            percent_encoding::percent_decode_str(&pass)
+                .decode_utf8_lossy()
+                .to_string()
+        }),
     ))
 }
 
 /// Authenticate an OAuth client from the `Authorization: Basic` header.
 pub async fn authenticate_client(state: &AppState, header: Option<&str>) -> Result<AppRow> {
-    let (client_id, secret) = parse_basic(header)
-        .ok_or_else(|| ApiError::details(crate::error::code::UNAUTHORIZED, "Client authentication required"))?;
+    let (client_id, secret) = parse_basic(header).ok_or_else(|| {
+        ApiError::details(
+            crate::error::code::UNAUTHORIZED,
+            "Client authentication required",
+        )
+    })?;
     let app = repo::app_by_client_id(&state.db, &client_id)
         .await?
         .ok_or_else(|| ApiError::details(crate::error::code::UNAUTHORIZED, "Unknown client"))?;

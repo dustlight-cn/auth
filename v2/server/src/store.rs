@@ -24,7 +24,12 @@ impl Store {
         self.conn.clone()
     }
 
-    async fn set_json(&self, key: String, value: &impl serde::Serialize, ttl_ms: i64) -> Result<()> {
+    async fn set_json(
+        &self,
+        key: String,
+        value: &impl serde::Serialize,
+        ttl_ms: i64,
+    ) -> Result<()> {
         let mut conn = self.client();
         let payload = serde_json::to_string(value)?;
         if ttl_ms > 0 {
@@ -68,7 +73,11 @@ impl Store {
                 .query_async::<()>(&mut conn)
                 .await?;
         } else {
-            redis::cmd("SET").arg(key).arg(value).query_async::<()>(&mut conn).await?;
+            redis::cmd("SET")
+                .arg(key)
+                .arg(value)
+                .query_async::<()>(&mut conn)
+                .await?;
         }
         Ok(())
     }
@@ -97,14 +106,16 @@ impl Store {
     }
 
     pub async fn store_access(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
-        self.set_json(format!("v2:access:{}", record.access_token), record, ttl_ms).await
+        self.set_json(format!("v2:access:{}", record.access_token), record, ttl_ms)
+            .await
     }
 
     pub async fn store_refresh(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
         let Some(refresh) = record.refresh_token.as_ref() else {
             return Ok(());
         };
-        self.set_json(format!("v2:refresh:{refresh}"), record, ttl_ms).await
+        self.set_json(format!("v2:refresh:{refresh}"), record, ttl_ms)
+            .await
     }
 
     pub async fn read_access(&self, token: &str) -> Result<Option<TokenRecord>> {
@@ -124,7 +135,8 @@ impl Store {
     }
 
     pub async fn store_code(&self, code: &str, stored: &StoredCode, ttl_ms: i64) -> Result<()> {
-        self.set_json(format!("v2:code:{code}"), stored, ttl_ms).await
+        self.set_json(format!("v2:code:{code}"), stored, ttl_ms)
+            .await
     }
 
     /// Codes are single use: read and delete atomically.
@@ -144,7 +156,8 @@ impl Store {
         pending: &PendingAuthorization,
         ttl_ms: i64,
     ) -> Result<()> {
-        self.set_json(format!("v2:authz:{sid}"), pending, ttl_ms).await
+        self.set_json(format!("v2:authz:{sid}"), pending, ttl_ms)
+            .await
     }
 
     pub async fn get_pending(&self, sid: &str) -> Result<Option<PendingAuthorization>> {

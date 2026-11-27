@@ -5,12 +5,12 @@ use axum::Json;
 use crate::api::AppJson;
 use axum::extract::{Path, State};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::authn::{self, Principal};
 use crate::authz;
-use crate::error::{ApiError, Result, code};
-use crate::models::{APP_ACTIVE, APP_DISABLED, MemberRole, OwnerType};
+use crate::error::{code, ApiError, Result};
+use crate::models::{MemberRole, OwnerType, APP_ACTIVE, APP_DISABLED};
 use crate::repo::{self, AppRow};
 use crate::state::SharedState;
 
@@ -55,10 +55,17 @@ fn validate_redirect_uris(uris: &[String]) -> Result<()> {
 
 fn validate_grant_types(list: &[String]) -> Result<()> {
     if list.is_empty() {
-        return Err(ApiError::input_invalid("at least one grant_type is required"));
+        return Err(ApiError::input_invalid(
+            "at least one grant_type is required",
+        ));
     }
-    if let Some(bad) = list.iter().find(|g| !ALLOWED_GRANT_TYPES.contains(&g.as_str())) {
-        return Err(ApiError::input_invalid(format!("unsupported grant_type: {bad}")));
+    if let Some(bad) = list
+        .iter()
+        .find(|g| !ALLOWED_GRANT_TYPES.contains(&g.as_str()))
+    {
+        return Err(ApiError::input_invalid(format!(
+            "unsupported grant_type: {bad}"
+        )));
     }
     Ok(())
 }
@@ -83,13 +90,20 @@ async fn build_app(
         return Err(ApiError::input_invalid("name must be 1..64 characters"));
     }
     let grant_types = if req.grant_types.is_empty() {
-        vec!["authorization_code".to_string(), "refresh_token".to_string()]
+        vec![
+            "authorization_code".to_string(),
+            "refresh_token".to_string(),
+        ]
     } else {
         req.grant_types.clone()
     };
     validate_grant_types(&grant_types)?;
     let scopes = if req.scopes.is_empty() {
-        vec!["openid".to_string(), "profile".to_string(), "email".to_string()]
+        vec![
+            "openid".to_string(),
+            "profile".to_string(),
+            "email".to_string(),
+        ]
     } else {
         req.scopes.clone()
     };
@@ -108,7 +122,11 @@ async fn build_app(
         &state.db,
         state.ids.next_long(),
         &client_id,
-        if req.is_public { None } else { Some(hash.as_str()) },
+        if req.is_public {
+            None
+        } else {
+            Some(hash.as_str())
+        },
         owner_type,
         owner_id,
         req.name.trim(),
@@ -127,7 +145,11 @@ async fn build_app(
         "app.created",
         Some("app"),
         Some(row.id),
-        if owner_type == OwnerType::Group { Some(owner_id) } else { None },
+        if owner_type == OwnerType::Group {
+            Some(owner_id)
+        } else {
+            None
+        },
         Some(json!({ "client_id": client_id })),
     )
     .await;
@@ -178,7 +200,10 @@ async fn page_of_apps(state: &SharedState, rows: Vec<AppRow>) -> Result<Vec<Valu
 }
 
 /// `GET /v2/apps`
-pub async fn list_my_apps(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+pub async fn list_my_apps(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     let (rows, _) = repo::list_apps_for_user(&state.db, user.id, None, 200, None).await?;
     let items = page_of_apps(&state, rows).await?;
@@ -282,10 +307,14 @@ pub async fn rotate_secret(
 ) -> Result<Json<Value>> {
     let (app, access) = authz::require_app_manage(&state.db, &principal, aid).await?;
     if !access.secret {
-        return Err(ApiError::access_denied("You cannot rotate this application secret"));
+        return Err(ApiError::access_denied(
+            "You cannot rotate this application secret",
+        ));
     }
     if app.is_public {
-        return Err(ApiError::input_invalid("public clients do not have a secret"));
+        return Err(ApiError::input_invalid(
+            "public clients do not have a secret",
+        ));
     }
     let secret = state.ids.client_secret();
     let hash = authn::hash_password(&secret)?;
@@ -303,7 +332,9 @@ pub async fn rotate_secret(
         )
         .await;
     }
-    Ok(Json(json!({ "client_id": app.client_id, "client_secret": secret })))
+    Ok(Json(
+        json!({ "client_id": app.client_id, "client_secret": secret }),
+    ))
 }
 
 /// `GET /v2/apps/{aid}/grants` -- who authorized this application.
@@ -314,7 +345,9 @@ pub async fn list_app_grants(
 ) -> Result<Json<Value>> {
     let (app, access) = authz::require_app_manage(&state.db, &principal, aid).await?;
     if !access.grants {
-        return Err(ApiError::access_denied("You cannot view the grants of this application"));
+        return Err(ApiError::access_denied(
+            "You cannot view the grants of this application",
+        ));
     }
     let rows = repo::grants_for_app(&state.db, aid).await?;
     let mut items = Vec::new();
@@ -333,7 +366,11 @@ pub async fn list_app_grants(
 }
 
 /// Helper for the console UI: the member role of the current user in a group.
-pub async fn my_role_in_group(state: &SharedState, principal: &Principal, gid: i64) -> Result<Option<MemberRole>> {
+pub async fn my_role_in_group(
+    state: &SharedState,
+    principal: &Principal,
+    gid: i64,
+) -> Result<Option<MemberRole>> {
     let Some(user) = principal.user_id() else {
         return Ok(None);
     };

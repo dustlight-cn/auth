@@ -5,15 +5,15 @@
 //! the test cluster self-contained; setting `codes.dev_expose` also returns the code in the
 //! response (never do that in production).
 
-use axum::Json;
 use axum::extract::State;
+use axum::Json;
 use rand::Rng;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::api::AppJson;
 use crate::authn::{self, Principal};
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::repo;
 use crate::state::SharedState;
 
@@ -107,10 +107,7 @@ pub async fn forgot_password(
         "你的验证码是 {code}，{} 分钟内有效。\n\n如果这不是你本人的操作，请忽略此邮件。",
         state.cfg.codes.ttl / 60
     );
-    state
-        .mailer
-        .send(&email, "重置密码验证码", &body)
-        .await?;
+    state.mailer.send(&email, "重置密码验证码", &body).await?;
     let mut value = json!({ "sent": true });
     if state.cfg.codes.dev_expose {
         value["code"] = json!(code);
@@ -155,10 +152,12 @@ pub async fn reset_password(
     repo::update_user_password(&state.db, user.id, &hash).await?;
     state.store.del_key(format!("v2:pwreset:{email}")).await?;
     // drop every browser session: a password reset logs everybody out
-    let _ = sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
-        .bind(user.id)
-        .execute(&state.db)
-        .await;
+    let _ = sqlx::query(
+        "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user.id)
+    .execute(&state.db)
+    .await;
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),
@@ -189,7 +188,10 @@ pub async fn request_email_code(
     }
     rate_limit(&state, &format!("emailchange:{}", user.id)).await?;
     let code = random_code();
-    let pending = PendingEmail { email: email.clone(), code: code.clone() };
+    let pending = PendingEmail {
+        email: email.clone(),
+        code: code.clone(),
+    };
     state
         .store
         .set_text(
@@ -202,10 +204,7 @@ pub async fn request_email_code(
         "你的邮箱验证码是 {code}，{} 分钟内有效。\n\n如果这不是你本人的操作，请忽略此邮件。",
         state.cfg.codes.ttl / 60
     );
-    state
-        .mailer
-        .send(&email, "邮箱验证码", &body)
-        .await?;
+    state.mailer.send(&email, "邮箱验证码", &body).await?;
     let mut value = json!({ "sent": true });
     if state.cfg.codes.dev_expose {
         value["code"] = json!(code);
@@ -253,8 +252,7 @@ pub async fn verify_email(
     let updated = repo::user_by_id(&state.db, user.id)
         .await?
         .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
-    Ok(Json(serde_json::to_value(updated.to_user(
-        None,
-        principal.is_platform_admin,
-    ))?))
+    Ok(Json(serde_json::to_value(
+        updated.to_user(None, principal.is_platform_admin),
+    )?))
 }

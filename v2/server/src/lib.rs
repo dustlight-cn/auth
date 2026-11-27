@@ -1,5 +1,9 @@
 //! Dustlight Auth v2 -- organizations, OAuth 2.1 and OpenID Connect.
 
+// Query rows are returned as tuples and a few repository helpers take many bind parameters;
+// splitting those up would only add noise without improving readability.
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
+
 pub mod api;
 pub mod authn;
 pub mod authz;

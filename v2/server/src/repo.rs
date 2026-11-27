@@ -3,8 +3,11 @@
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 
-use crate::error::{ApiError, Result, code};
-use crate::models::{App, AppOwner, AppWithSecret, Grant, Group, GroupMember, GroupRef, MemberRole, OwnerType, User, UserRef};
+use crate::error::{code, ApiError, Result};
+use crate::models::{
+    App, AppOwner, AppWithSecret, Grant, Group, GroupMember, GroupRef, MemberRole, OwnerType, User,
+    UserRef,
+};
 
 // ------------------------------------------------------------------ users
 
@@ -35,7 +38,10 @@ impl UserRow {
             display_name: self.display_name.clone(),
             email: self.email.clone(),
             phone: self.phone.clone(),
-            avatar: self.avatar_key.as_ref().map(|_| format!("/v2/users/{}/avatar", self.id)),
+            avatar: self
+                .avatar_key
+                .as_ref()
+                .map(|_| format!("/v2/users/{}/avatar", self.id)),
             email_verified: self.email_verified,
             phone_verified: self.phone_verified,
             status: self.status,
@@ -51,31 +57,46 @@ impl UserRow {
             uid: Some(self.id),
             username: self.username.clone(),
             display_name: self.display_name.clone(),
-            avatar: self.avatar_key.as_ref().map(|_| format!("/v2/users/{}/avatar", self.id)),
+            avatar: self
+                .avatar_key
+                .as_ref()
+                .map(|_| format!("/v2/users/{}/avatar", self.id)),
         }
     }
 }
 
 pub async fn user_by_id(db: &PgPool, id: i64) -> Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1");
-    Ok(sqlx::query_as::<_, UserRow>(&sql).bind(id).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, UserRow>(&sql)
+        .bind(id)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn user_by_login(db: &PgPool, login: &str) -> Result<Option<UserRow>> {
     let sql = format!(
         "SELECT {USER_COLUMNS} FROM users          WHERE lower(username) = lower($1) OR lower(email) = lower($1) OR phone = $1 LIMIT 1"
     );
-    Ok(sqlx::query_as::<_, UserRow>(&sql).bind(login).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, UserRow>(&sql)
+        .bind(login)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn user_by_username(db: &PgPool, username: &str) -> Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLUMNS} FROM users WHERE lower(username) = lower($1)");
-    Ok(sqlx::query_as::<_, UserRow>(&sql).bind(username).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, UserRow>(&sql)
+        .bind(username)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn user_by_email(db: &PgPool, email: &str) -> Result<Option<UserRow>> {
     let sql = format!("SELECT {USER_COLUMNS} FROM users WHERE lower(email) = lower($1)");
-    Ok(sqlx::query_as::<_, UserRow>(&sql).bind(email).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, UserRow>(&sql)
+        .bind(email)
+        .fetch_optional(db)
+        .await?)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -137,10 +158,11 @@ pub async fn update_user_profile(
 }
 
 pub async fn is_platform_admin(db: &PgPool, user_id: i64) -> Result<bool> {
-    let found: Option<i64> = sqlx::query_scalar("SELECT 1::bigint FROM platform_admins WHERE user_id = $1")
-        .bind(user_id)
-        .fetch_optional(db)
-        .await?;
+    let found: Option<i64> =
+        sqlx::query_scalar("SELECT 1::bigint FROM platform_admins WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
     Ok(found.is_some())
 }
 
@@ -170,7 +192,12 @@ pub async fn set_user_status(db: &PgPool, id: i64, status: i16) -> Result<()> {
 }
 
 /// Cursor pagination over users (ordered by id).
-pub async fn list_users(db: &PgPool, after: Option<i64>, limit: i64, search: Option<&str>) -> Result<(Vec<UserRow>, bool)> {
+pub async fn list_users(
+    db: &PgPool,
+    after: Option<i64>,
+    limit: i64,
+    search: Option<&str>,
+) -> Result<(Vec<UserRow>, bool)> {
     let sql = format!(
         "SELECT {USER_COLUMNS} FROM users \
          WHERE ($1::bigint IS NULL OR id > $1) \
@@ -229,22 +256,27 @@ impl GroupRow {
 
 pub async fn group_by_id(db: &PgPool, id: i64) -> Result<Option<GroupRow>> {
     let sql = format!("SELECT {GROUP_COLUMNS} FROM groups g WHERE g.id = $1");
-    Ok(sqlx::query_as::<_, GroupRow>(&sql).bind(id).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, GroupRow>(&sql)
+        .bind(id)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn group_by_slug(db: &PgPool, slug: &str) -> Result<Option<GroupRow>> {
     let sql = format!("SELECT {GROUP_COLUMNS} FROM groups g WHERE lower(g.slug) = lower($1)");
-    Ok(sqlx::query_as::<_, GroupRow>(&sql).bind(slug).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, GroupRow>(&sql)
+        .bind(slug)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn group_role(db: &PgPool, group_id: i64, user_id: i64) -> Result<Option<MemberRole>> {
-    let role: Option<i16> = sqlx::query_scalar(
-        "SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2",
-    )
-    .bind(group_id)
-    .bind(user_id)
-    .fetch_optional(db)
-    .await?;
+    let role: Option<i16> =
+        sqlx::query_scalar("SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2")
+            .bind(group_id)
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
     Ok(role.map(MemberRole::from_i16))
 }
 
@@ -316,19 +348,52 @@ pub async fn groups_for_user(db: &PgPool, user_id: i64) -> Result<Vec<(GroupRow,
         "SELECT {GROUP_COLUMNS}, m.role FROM groups g \
          JOIN group_members m ON m.group_id = g.id AND m.user_id = $1 ORDER BY g.id"
     );
-    let rows: Vec<(i64, String, String, Option<String>, bool, i64, DateTime<Utc>, DateTime<Utc>, i64, i64, i16)> =
-        sqlx::query_as(&sql)
-            .bind(user_id)
-            .fetch_all(db)
-            .await?;
+    let rows: Vec<(
+        i64,
+        String,
+        String,
+        Option<String>,
+        bool,
+        i64,
+        DateTime<Utc>,
+        DateTime<Utc>,
+        i64,
+        i64,
+        i16,
+    )> = sqlx::query_as(&sql).bind(user_id).fetch_all(db).await?;
     Ok(rows
         .into_iter()
-        .map(|(id, slug, name, description, is_public, owner_id, created_at, updated_at, member_count, app_count, role)| {
-            (
-                GroupRow { id, slug, name, description, is_public, owner_id, created_at, updated_at, member_count, app_count },
-                MemberRole::from_i16(role),
-            )
-        })
+        .map(
+            |(
+                id,
+                slug,
+                name,
+                description,
+                is_public,
+                owner_id,
+                created_at,
+                updated_at,
+                member_count,
+                app_count,
+                role,
+            )| {
+                (
+                    GroupRow {
+                        id,
+                        slug,
+                        name,
+                        description,
+                        is_public,
+                        owner_id,
+                        created_at,
+                        updated_at,
+                        member_count,
+                        app_count,
+                    },
+                    MemberRole::from_i16(role),
+                )
+            },
+        )
         .collect())
 }
 
@@ -380,7 +445,10 @@ pub async fn group_members(db: &PgPool, group_id: i64) -> Result<Vec<GroupMember
                 uid: Some(row.id),
                 username: row.username,
                 display_name: row.display_name,
-                avatar: row.avatar_key.as_ref().map(|_| format!("/v2/users/{}/avatar", row.id)),
+                avatar: row
+                    .avatar_key
+                    .as_ref()
+                    .map(|_| format!("/v2/users/{}/avatar", row.id)),
             },
             role: MemberRole::from_i16(row.role),
             created_at: Some(row.created_at),
@@ -388,7 +456,12 @@ pub async fn group_members(db: &PgPool, group_id: i64) -> Result<Vec<GroupMember
         .collect())
 }
 
-pub async fn add_group_member(db: &PgPool, group_id: i64, user_id: i64, role: MemberRole) -> Result<()> {
+pub async fn add_group_member(
+    db: &PgPool,
+    group_id: i64,
+    user_id: i64,
+    role: MemberRole,
+) -> Result<()> {
     sqlx::query(
         "INSERT INTO group_members (group_id, user_id, role) VALUES ($1,$2,$3) \
          ON CONFLICT (group_id, user_id) DO UPDATE SET role = EXCLUDED.role",
@@ -434,7 +507,8 @@ pub struct AppRow {
     pub updated_at: DateTime<Utc>,
 }
 
-const APP_COLUMNS: &str = "id, client_id, client_secret_hash, owner_type, owner_id, name, description, \
+const APP_COLUMNS: &str =
+    "id, client_id, client_secret_hash, owner_type, owner_id, name, description, \
      redirect_uris, grant_types, scopes, is_public, access_token_ttl, refresh_token_ttl, logo_key, \
      status, created_by, created_at, updated_at";
 
@@ -462,7 +536,10 @@ impl AppRow {
             access_token_ttl: self.access_token_ttl,
             refresh_token_ttl: self.refresh_token_ttl,
             status: self.status,
-            logo: self.logo_key.as_ref().map(|_| format!("/v2/apps/{}/logo", self.id)),
+            logo: self
+                .logo_key
+                .as_ref()
+                .map(|_| format!("/v2/apps/{}/logo", self.id)),
             created_by: self.created_by,
             has_secret: self.client_secret_hash.is_some(),
             created_at: Some(self.created_at),
@@ -473,12 +550,18 @@ impl AppRow {
 
 pub async fn app_by_id(db: &PgPool, id: i64) -> Result<Option<AppRow>> {
     let sql = format!("SELECT {APP_COLUMNS} FROM apps WHERE id = $1");
-    Ok(sqlx::query_as::<_, AppRow>(&sql).bind(id).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, AppRow>(&sql)
+        .bind(id)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn app_by_client_id(db: &PgPool, client_id: &str) -> Result<Option<AppRow>> {
     let sql = format!("SELECT {APP_COLUMNS} FROM apps WHERE client_id = $1");
-    Ok(sqlx::query_as::<_, AppRow>(&sql).bind(client_id).fetch_optional(db).await?)
+    Ok(sqlx::query_as::<_, AppRow>(&sql)
+        .bind(client_id)
+        .fetch_optional(db)
+        .await?)
 }
 
 pub async fn owner_display(db: &PgPool, row: &AppRow) -> Result<(String, Option<String>)> {
@@ -502,8 +585,15 @@ pub async fn to_app(db: &PgPool, row: &AppRow) -> Result<App> {
     Ok(row.to_app(name, slug))
 }
 
-pub async fn to_app_with_secret(db: &PgPool, row: &AppRow, secret: String) -> Result<AppWithSecret> {
-    Ok(AppWithSecret { app: to_app(db, row).await?, client_secret: secret })
+pub async fn to_app_with_secret(
+    db: &PgPool,
+    row: &AppRow,
+    secret: String,
+) -> Result<AppWithSecret> {
+    Ok(AppWithSecret {
+        app: to_app(db, row).await?,
+        client_secret: secret,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -544,7 +634,10 @@ pub async fn insert_app(
         .await
         .map_err(|e| {
             if crate::error::is_unique_violation(&e) {
-                ApiError::details(code::RESOURCE_EXISTS, "application name or client id already exists")
+                ApiError::details(
+                    code::RESOURCE_EXISTS,
+                    "application name or client id already exists",
+                )
             } else {
                 e.into()
             }
@@ -651,13 +744,12 @@ pub async fn list_apps_for_group(
 }
 
 pub async fn is_app_admin(db: &PgPool, app_id: i64, user_id: i64) -> Result<bool> {
-    let found: Option<i64> = sqlx::query_scalar(
-        "SELECT 1::bigint FROM app_admins WHERE app_id = $1 AND user_id = $2",
-    )
-    .bind(app_id)
-    .bind(user_id)
-    .fetch_optional(db)
-    .await?;
+    let found: Option<i64> =
+        sqlx::query_scalar("SELECT 1::bigint FROM app_admins WHERE app_id = $1 AND user_id = $2")
+            .bind(app_id)
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?;
     Ok(found.is_some())
 }
 
@@ -686,7 +778,13 @@ pub struct GrantRow {
     pub revoked_at: Option<DateTime<Utc>>,
 }
 
-pub async fn upsert_grant(db: &PgPool, id: i64, user_id: i64, app_id: i64, scopes: &[String]) -> Result<i64> {
+pub async fn upsert_grant(
+    db: &PgPool,
+    id: i64,
+    user_id: i64,
+    app_id: i64,
+    scopes: &[String],
+) -> Result<i64> {
     let row: (i64,) = sqlx::query_as(
         "INSERT INTO oauth_grants (id, user_id, app_id, scopes) VALUES ($1,$2,$3,$4) \
          ON CONFLICT (user_id, app_id) DO UPDATE SET scopes = EXCLUDED.scopes, revoked_at = NULL \
@@ -701,7 +799,11 @@ pub async fn upsert_grant(db: &PgPool, id: i64, user_id: i64, app_id: i64, scope
     Ok(row.0)
 }
 
-pub async fn grant_for_user_app(db: &PgPool, user_id: i64, app_id: i64) -> Result<Option<GrantRow>> {
+pub async fn grant_for_user_app(
+    db: &PgPool,
+    user_id: i64,
+    app_id: i64,
+) -> Result<Option<GrantRow>> {
     Ok(sqlx::query_as::<_, GrantRow>(
         "SELECT id, user_id, app_id, scopes, created_at, last_used_at, revoked_at \
          FROM oauth_grants WHERE user_id = $1 AND app_id = $2 AND revoked_at IS NULL",

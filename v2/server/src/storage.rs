@@ -76,3 +76,25 @@ pub fn remove(root: &str, key: &str) {
         let _ = std::fs::remove_file(Path::new(root).join(key));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_png_jpeg_and_webp() {
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
+        assert_eq!(detect_image(&png), Some(("image/png", "png")));
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0];
+        assert_eq!(detect_image(&jpeg), Some(("image/jpeg", "jpg")));
+        let mut webp = b"RIFF____WEBPVP8 ".to_vec();
+        webp[4] = 0;
+        assert_eq!(detect_image(&webp), Some(("image/webp", "webp")));
+        assert_eq!(detect_image(b"<svg></svg>"), None);
+    }
+
+    #[test]
+    fn rejects_path_traversal_keys() {
+        assert!(load("/tmp/nonexistent-root", "../../etc/passwd").is_err());
+    }
+}

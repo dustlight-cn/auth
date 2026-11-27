@@ -1,6 +1,6 @@
 //! PostgreSQL connection pool and embedded migrations.
 
-use sqlx::postgres::{PgPoolOptions, PgPool};
+use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
 
 use crate::config::DatabaseConfig;
@@ -25,5 +25,8 @@ pub async fn exec<'e, E>(executor: E, sql: &str) -> Result<u64, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
-    sqlx::query(sql).execute(executor).await.map(|r| r.rows_affected())
+    sqlx::query(sql)
+        .execute(executor)
+        .await
+        .map(|r| r.rows_affected())
 }

@@ -20,11 +20,21 @@ pub struct AppAccess {
 
 impl AppAccess {
     pub fn full() -> Self {
-        Self { read: true, write: true, secret: true, grants: true }
+        Self {
+            read: true,
+            write: true,
+            secret: true,
+            grants: true,
+        }
     }
 
     pub fn none() -> Self {
-        Self { read: false, write: false, secret: false, grants: false }
+        Self {
+            read: false,
+            write: false,
+            secret: false,
+            grants: false,
+        }
     }
 }
 
@@ -75,19 +85,29 @@ pub async fn app_access(db: &PgPool, principal: &Principal, app: &AppRow) -> Res
 }
 
 /// Load an app and require the caller to be able to manage it.
-pub async fn require_app_manage(db: &PgPool, principal: &Principal, app_id: i64) -> Result<(AppRow, AppAccess)> {
+pub async fn require_app_manage(
+    db: &PgPool,
+    principal: &Principal,
+    app_id: i64,
+) -> Result<(AppRow, AppAccess)> {
     let app = repo::app_by_id(db, app_id)
         .await?
         .ok_or_else(|| ApiError::new(crate::error::code::RESOURCE_NOT_FOUND))?;
     let access = app_access(db, principal, &app).await?;
     if !access.write {
-        return Err(ApiError::access_denied("You cannot manage this application"));
+        return Err(ApiError::access_denied(
+            "You cannot manage this application",
+        ));
     }
     Ok((app, access))
 }
 
 /// Role of the caller in a group; requires at least `member` (or platform admin).
-pub async fn require_group_read(db: &PgPool, principal: &Principal, group_id: i64) -> Result<Option<MemberRole>> {
+pub async fn require_group_read(
+    db: &PgPool,
+    principal: &Principal,
+    group_id: i64,
+) -> Result<Option<MemberRole>> {
     if principal.is_platform_admin {
         return Ok(Some(MemberRole::Owner));
     }
@@ -96,12 +116,18 @@ pub async fn require_group_read(db: &PgPool, principal: &Principal, group_id: i6
     };
     match repo::group_role(db, group_id, user_id).await? {
         Some(role) => Ok(Some(role)),
-        None => Err(ApiError::access_denied("You are not a member of this group")),
+        None => Err(ApiError::access_denied(
+            "You are not a member of this group",
+        )),
     }
 }
 
 /// Requires `owner` role in the group (or platform admin).
-pub async fn require_group_manage(db: &PgPool, principal: &Principal, group_id: i64) -> Result<MemberRole> {
+pub async fn require_group_manage(
+    db: &PgPool,
+    principal: &Principal,
+    group_id: i64,
+) -> Result<MemberRole> {
     if principal.is_platform_admin {
         return Ok(MemberRole::Owner);
     }
@@ -111,12 +137,18 @@ pub async fn require_group_manage(db: &PgPool, principal: &Principal, group_id: 
     match repo::group_role(db, group_id, user_id).await? {
         Some(MemberRole::Owner) => Ok(MemberRole::Owner),
         Some(MemberRole::Member) => Err(ApiError::access_denied("Group owner role required")),
-        None => Err(ApiError::access_denied("You are not a member of this group")),
+        None => Err(ApiError::access_denied(
+            "You are not a member of this group",
+        )),
     }
 }
 
 /// Can the caller see the group (members / public groups / platform admin)?
-pub async fn require_group_visible(db: &PgPool, principal: Option<&Principal>, group: &repo::GroupRow) -> Result<Option<MemberRole>> {
+pub async fn require_group_visible(
+    db: &PgPool,
+    principal: Option<&Principal>,
+    group: &repo::GroupRow,
+) -> Result<Option<MemberRole>> {
     if let Some(principal) = principal {
         if principal.is_platform_admin {
             return Ok(Some(MemberRole::Owner));

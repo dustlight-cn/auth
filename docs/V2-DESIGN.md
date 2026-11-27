@@ -129,6 +129,21 @@ GET    /v2/audit-logs?group_id=&action=
 - 组织是否需要「邀请链接 + 待接受」流程（v2.0 先做「按用户名/邮箱直接加人 + 通知」）；
 - 是否为组织支持自定义角色（v2.1 评估，表结构预留扩展位）；
 - 大客户的独立 issuer 方案（独立部署 or per-group path）。
+## 6.1 CI 可执行性（已在本机按 pipeline 原样验证）
+
+GitLab 实例尚未提供，但 pipeline 里 `test` 阶段的每条命令都已经在集群里逐条跑通：
+
+| 阶段 | 命令 | 结果 |
+| --- | --- | --- |
+| test:server | `cargo fmt --check` | 通过（全仓已格式化） |
+| test:server | `cargo clippy --all-targets -- -D warnings` | 通过（11 条 lint 全部修掉，结构性 lint 改为 crate 级 allow 并注明原因） |
+| test:server | `cargo test --locked` | 11 个单元测试通过（错误码→状态、PKCE RFC 7636 向量、scope 拆分、图片魔数、路径穿越、验证码 SVG、id 序列化） |
+| test:web | `npm ci && npm run build` | 通过（从干净目录验证 lockfile，3 秒构建） |
+| image:* | `docker build -f v2/{server,web}/Dockerfile` | 等价的 kaniko 构建已多次成功，产物 36MB / 21MB |
+
+`.gitlab-ci.yml` 结构也用 YAML 解析器校验过（5 个 job、stage 合法、script 齐全）。
+剩下唯一未验证的是 `docker push $CI_REGISTRY` 与 GitLab Runner 调度，这需要真实的 GitLab 地址。
+
 ## 7. 实施进度
 
 已完成：

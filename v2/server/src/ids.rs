@@ -71,12 +71,13 @@ impl Snowflake {
         };
 
         *guard = (current_ts, sequence);
-        let id: u64 = ((current_ts - self.start_timestamp) as u64) << (MACHINE_BITS + DATACENTER_BITS + SEQUENCE_BITS)
+        let id: u64 = ((current_ts - self.start_timestamp) as u64)
+            << (MACHINE_BITS + DATACENTER_BITS + SEQUENCE_BITS)
             | ((self.data_center_id as u64) << (MACHINE_BITS + SEQUENCE_BITS))
             | ((self.machine_id as u64) << SEQUENCE_BITS)
             | sequence;
         id as i64
-}
+    }
 }
 
 fn now_millis() -> i64 {

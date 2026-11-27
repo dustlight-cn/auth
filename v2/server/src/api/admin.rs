@@ -1,16 +1,16 @@
 //! Platform administration: users, groups and the audit trail. Every endpoint requires
 //! `platform_admins` membership.
 
-use axum::Json;
 use axum::extract::{Path, State};
+use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sqlx::FromRow;
 
 use crate::api::Params;
 use crate::authn::Principal;
-use crate::error::{ApiError, Result, code};
+use crate::error::{code, ApiError, Result};
 use crate::models::{USER_ACTIVE, USER_DISABLED};
 use crate::repo;
 use crate::state::SharedState;
@@ -41,7 +41,11 @@ pub async fn list_users(
     params: Params,
 ) -> Result<Json<Value>> {
     principal.require_platform_admin()?;
-    let limit = params.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(50).clamp(1, 200);
+    let limit = params
+        .get("limit")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(50)
+        .clamp(1, 200);
     let search = params.get("q").filter(|q| !q.trim().is_empty());
     let (rows, more) = repo::list_users(&state.db, None, limit, search).await?;
     let admins: std::collections::HashSet<i64> =
@@ -70,7 +74,9 @@ pub async fn set_user_status(
     principal.require_platform_admin()?;
     let actor = principal.user_id();
     if Some(uid) == actor && req.status != "active" {
-        return Err(ApiError::input_invalid("you cannot disable your own account"));
+        return Err(ApiError::input_invalid(
+            "you cannot disable your own account",
+        ));
     }
     let status = match req.status.as_str() {
         "active" => USER_ACTIVE,
@@ -86,7 +92,11 @@ pub async fn set_user_status(
             &state.db,
             state.ids.next_long(),
             Some(actor),
-            if status == USER_ACTIVE { "user.enabled" } else { "user.disabled" },
+            if status == USER_ACTIVE {
+                "user.enabled"
+            } else {
+                "user.disabled"
+            },
             Some("user"),
             Some(uid),
             None,
@@ -105,7 +115,9 @@ pub async fn delete_user(
 ) -> Result<Json<Value>> {
     principal.require_platform_admin()?;
     if Some(uid) == principal.user_id() {
-        return Err(ApiError::input_invalid("you cannot delete your own account"));
+        return Err(ApiError::input_invalid(
+            "you cannot delete your own account",
+        ));
     }
     let user = repo::user_by_id(&state.db, uid)
         .await?
@@ -141,7 +153,11 @@ pub async fn list_groups(
     params: Params,
 ) -> Result<Json<Value>> {
     principal.require_platform_admin()?;
-    let limit = params.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100).clamp(1, 200);
+    let limit = params
+        .get("limit")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(100)
+        .clamp(1, 200);
     let search = params.get("q").filter(|q| !q.trim().is_empty());
     let (rows, more) = repo::list_groups(&state.db, None, limit, search).await?;
     let items: Vec<Value> = rows
@@ -158,7 +174,11 @@ pub async fn audit_logs(
     params: Params,
 ) -> Result<Json<Value>> {
     principal.require_platform_admin()?;
-    let limit = params.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100).clamp(1, 500);
+    let limit = params
+        .get("limit")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(100)
+        .clamp(1, 500);
     let action = params.get("action").filter(|a| !a.trim().is_empty());
     let group_id = params.get("group_id").and_then(|v| v.parse::<i64>().ok());
     let rows: Vec<(i64, DateTime<Utc>, Option<i64>, Option<String>, String, Option<String>, Option<i64>, Option<i64>, Option<Value>)> =
@@ -176,17 +196,21 @@ pub async fn audit_logs(
         .await?;
     let items: Vec<AuditEntry> = rows
         .into_iter()
-        .map(|(id, at, actor_id, actor_name, action, target_type, target_id, group_id, data)| AuditEntry {
-            id: id.to_string(),
-            at,
-            actor_id: actor_id.map(|v| v.to_string()),
-            actor_name,
-            action,
-            target_type,
-            target_id: target_id.map(|v| v.to_string()),
-            group_id: group_id.map(|v| v.to_string()),
-            data,
-        })
+        .map(
+            |(id, at, actor_id, actor_name, action, target_type, target_id, group_id, data)| {
+                AuditEntry {
+                    id: id.to_string(),
+                    at,
+                    actor_id: actor_id.map(|v| v.to_string()),
+                    actor_name,
+                    action,
+                    target_type,
+                    target_id: target_id.map(|v| v.to_string()),
+                    group_id: group_id.map(|v| v.to_string()),
+                    data,
+                }
+            },
+        )
         .collect();
     Ok(Json(json!({ "items": items })))
 }
