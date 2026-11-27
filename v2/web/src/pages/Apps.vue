@@ -1,17 +1,23 @@
 <template>
   <div>
-    <div class="page-head">
-      <div class="page-head__main">
-        <div class="page-head__sub">{{ personal ? t("apps.personalHint") : t("apps.groupHint") }}</div>
-      </div>
-      <div class="page-head__actions">
-        <div class="segmented">
-          <button class="segmented__item" :class="{ 'is-active': !personal }" @click="mode('group')">{{ t("apps.groupTab") }}</button>
-          <button class="segmented__item" :class="{ 'is-active': personal }" @click="mode('me')">{{ t("apps.personalTab") }}</button>
+    <OrgHeader v-if="gid" :gid="gid" tab="apps">
+      <template #actions>
+        <button class="btn btn--primary" @click="openCreate"><q-icon name="add" size="18px" />{{ t("apps.new") }}</button>
+      </template>
+    </OrgHeader>
+    <div v-else style="padding: 8px 0 24px">
+      <button class="btn btn--ghost" style="height: 28px; padding: 0 4px; margin-left: -4px" @click="router.push('/organizations')">
+        <q-icon name="arrow_back" size="16px" />{{ t("org.backToList") }}
+      </button>
+      <div class="row items-center" style="gap: 12px; margin-top: 10px">
+        <div style="flex: 1">
+          <div style="font-size: 28px; font-weight: 400">{{ t("apps.personalTab") }}</div>
+          <div style="font-size: 14px; color: var(--ink-2); margin-top: 6px">{{ t("apps.personalHint") }}</div>
         </div>
-        <button class="btn btn--primary" @click="openCreate"><q-icon name="add" size="16px" />{{ t("apps.new") }}</button>
+        <button class="btn btn--primary" @click="openCreate"><q-icon name="add" size="18px" />{{ t("apps.new") }}</button>
       </div>
     </div>
+
 
     <div class="card">
       <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
@@ -144,7 +150,8 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Dialog, Notify, copyToClipboard } from "quasar";
 import { del, get, patch, post, put, upload } from "../api";
-import { session } from "../auth";
+import { selectGroup, session } from "../auth";
+import OrgHeader from "../components/OrgHeader.vue";
 import { t } from "../i18n";
 
 interface AppItem {
@@ -162,7 +169,8 @@ interface AppItem {
 
 const route = useRoute();
 const router = useRouter();
-const personal = computed(() => route.query.owner === "me");
+const gid = computed(() => (route.params.gid as string) || "");
+const personal = computed(() => !gid.value);
 const apps = ref<AppItem[]>([]);
 const loading = ref(false);
 const busy = ref(false);
@@ -179,18 +187,13 @@ const logoInput = ref<HTMLInputElement | null>(null);
 const logoVersion = ref(Date.now());
 const logoUrl = computed(() => (editing.value?.logo ? `${editing.value.logo}?v=${logoVersion.value}` : ""));
 
-function mode(value: "group" | "me") {
-  router.replace(value === "me" ? "/apps?owner=me" : "/apps");
-  load();
-}
-
 async function load() {
   loading.value = true;
   try {
     if (personal.value) {
       apps.value = (await get<{ items: AppItem[] }>("/v2/apps")).items;
-    } else if (session.currentGroup) {
-      apps.value = (await get<{ items: AppItem[] }>(`/v2/groups/${session.currentGroup.gid}/apps`)).items;
+    } else if (gid.value) {
+      apps.value = (await get<{ items: AppItem[] }>(`/v2/groups/${gid.value}/apps`)).items;
     } else {
       apps.value = [];
     }
@@ -225,9 +228,9 @@ async function create() {
       grant_types: ["authorization_code", "refresh_token"],
       is_public: form.isPublic,
     };
-    const created = personal.value || !session.currentGroup
+    const created = personal.value
       ? await post<AppItem & { client_secret?: string }>("/v2/apps", payload)
-      : await post<AppItem & { client_secret?: string }>(`/v2/groups/${session.currentGroup.gid}/apps`, payload);
+      : await post<AppItem & { client_secret?: string }>(`/v2/groups/${gid.value}/apps`, payload);
     createDialog.value = false;
     secret.client_id = created.client_id;
     secret.client_secret = created.client_secret ?? "";
@@ -326,5 +329,11 @@ function copy(value: string) {
   copyToClipboard(value).then(() => Notify.create({ type: "positive", message: t("common.copied") }));
 }
 
-onMounted(load);
+onMounted(() => {
+  if (gid.value) {
+    const group = session.user?.groups?.find((g) => g.gid === gid.value);
+    if (group && session.currentGroup?.gid !== gid.value) selectGroup(group);
+  }
+  load();
+});
 </script>

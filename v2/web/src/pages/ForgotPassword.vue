@@ -1,34 +1,30 @@
 <template>
-  <div class="auth-simple">
-    <div class="auth__card">
-      <div class="row items-center q-gutter-sm q-mb-lg">
-        <Logo :size="28" />
-        <span style="font-size: 14px; font-weight: 700">Dustlight Auth</span>
+  <div class="g-auth">
+    <div class="g-auth__card">
+      <div class="g-auth__brand">
+        <Logo :size="40" />
+        <div class="g-auth__title">{{ t("forgot.title") }}</div>
+        <div class="g-auth__sub">{{ t("forgot.googleSub") }}</div>
       </div>
-      <div class="auth__title">{{ t("forgot.title") }}</div>
-      <div class="auth__sub">{{ t("forgot.subtitle") }}</div>
 
-      <form class="auth__form" @submit.prevent="submit">
-        <div class="field">
-          <div class="field__label">{{ t("account.email") }}</div>
-          <input v-model="email" class="input" type="email" placeholder="alice@example.com" />
-        </div>
+      <form class="g-auth__form" @submit.prevent="submit">
+        <input v-model="email" class="input" type="email" placeholder="you@example.com" style="height: 48px" />
         <div v-if="sent" class="notice notice--success">
           {{ t("forgot.sent") }}
-          <div v-if="devCode" class="field__hint q-mt-xs">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
+          <div v-if="devCode" class="field__hint" style="margin-top: 4px">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
         </div>
-        <button v-if="!sent" class="btn btn--primary" style="height: 40px" :disabled="busy">
-          {{ busy ? t("common.loading") : t("forgot.send") }}
-        </button>
-        <button v-else type="button" class="btn btn--primary" style="height: 40px" @click="goReset">
-          {{ t("reset.title") }}
-        </button>
+        <div class="row items-center" style="justify-content: space-between; margin-top: 4px">
+          <router-link to="/login" style="font-size: 14px; font-weight: 500">{{ t("forgot.backToLogin") }}</router-link>
+          <button v-if="!sent" class="btn btn--primary" style="height: 40px; padding: 0 24px" :disabled="busy">
+            {{ busy ? t("common.loading") : t("forgot.send") }}
+          </button>
+          <button v-else type="button" class="btn btn--primary" style="height: 40px; padding: 0 24px" @click="goReset">
+            {{ t("reset.title") }}
+          </button>
+        </div>
       </form>
-
-      <div class="auth__links" style="justify-content: center">
-        <router-link to="/login">{{ t("forgot.backToLogin") }}</router-link>
-      </div>
     </div>
+    <div class="g-auth__foot">{{ t("auth.foot") }}</div>
   </div>
 </template>
 
@@ -50,9 +46,7 @@ async function submit() {
   if (!email.value) return;
   busy.value = true;
   try {
-    const result = await post<{ sent: boolean; code?: string }>("/v2/auth/password/forgot", {
-      email: email.value.trim(),
-    });
+    const result = await post<{ sent: boolean; code?: string }>("/v2/auth/password/forgot", { email: email.value.trim() });
     sent.value = true;
     devCode.value = result.code ?? "";
   } catch (error) {

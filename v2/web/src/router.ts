@@ -13,16 +13,18 @@ export const router = createRouter({
       path: "/",
       component: MainLayout,
       children: [
-        { path: "", name: "home", component: () => import("./pages/Home.vue") },
-        { path: "apps", name: "apps", component: () => import("./pages/Apps.vue") },
-        { path: "members", name: "members", component: () => import("./pages/Members.vue") },
-        { path: "settings", name: "settings", component: () => import("./pages/GroupSettings.vue") },
+        { path: "", name: "profile", component: () => import("./pages/Profile.vue") },
+        { path: "security", name: "security", component: () => import("./pages/Security.vue") },
         { path: "grants", name: "grants", component: () => import("./pages/MyGrants.vue") },
-        { path: "account", name: "account", component: () => import("./pages/MyAccount.vue") },
-        { path: "docs", name: "docs", component: () => import("./pages/Docs.vue") },
+        { path: "apps", name: "personal-apps", component: () => import("./pages/Apps.vue") },
+        { path: "organizations", name: "organizations", component: () => import("./pages/Organizations.vue") },
+        { path: "organizations/:gid/apps", name: "org-apps", component: () => import("./pages/Apps.vue") },
+        { path: "organizations/:gid/members", name: "org-members", component: () => import("./pages/Members.vue") },
+        { path: "organizations/:gid/settings", name: "org-settings", component: () => import("./pages/GroupSettings.vue") },
         { path: "admin/users", name: "admin-users", component: () => import("./pages/AdminUsers.vue") },
         { path: "admin/audit", name: "admin-audit", component: () => import("./pages/AdminAudit.vue") },
         { path: "admin/settings", name: "admin-settings", component: () => import("./pages/AdminSettings.vue") },
+        { path: "docs", name: "docs", component: () => import("./pages/Docs.vue") },
       ],
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
@@ -35,7 +37,7 @@ router.beforeEach((to) => {
     return { name: "login", query: { redirect: to.fullPath } };
   }
   if (publicPages.includes(String(to.name)) && isSignedIn()) {
-    return { name: "home" };
+    return { name: "profile" };
   }
   return true;
 });

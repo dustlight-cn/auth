@@ -1,15 +1,12 @@
 <template>
   <div>
-    <div class="page-head">
-      <div class="page-head__main">
-        <div class="page-head__sub">{{ t("members.subtitle") }}</div>
-      </div>
-      <div class="page-head__actions">
+    <OrgHeader :gid="gid" tab="members">
+      <template #actions>
         <button v-if="canManage" class="btn btn--primary" @click="dialog = true">
-          <q-icon name="person_add" size="16px" />{{ t("members.add") }}
+          <q-icon name="person_add" size="18px" />{{ t("members.add") }}
         </button>
-      </div>
-    </div>
+      </template>
+    </OrgHeader>
 
     <div v-if="!canManage" class="notice notice--info q-mb-md">{{ t("members.ownerOnly") }}</div>
 
@@ -70,7 +67,9 @@
 import { computed, onMounted, ref } from "vue";
 import { Dialog, Notify } from "quasar";
 import { del, get, put } from "../api";
-import { session } from "../auth";
+import { useRoute } from "vue-router";
+import { selectGroup, session } from "../auth";
+import OrgHeader from "../components/OrgHeader.vue";
 import { t } from "../i18n";
 
 interface Member {
@@ -81,6 +80,8 @@ interface Member {
   role: "owner" | "member";
 }
 
+const route = useRoute();
+const gid = computed(() => String(route.params.gid));
 const members = ref<Member[]>([]);
 const loading = ref(false);
 const busy = ref(false);
@@ -94,10 +95,10 @@ function roleLabel(role?: string) {
 }
 
 async function load() {
-  if (!session.currentGroup) return;
+  if (!gid.value) return;
   loading.value = true;
   try {
-    members.value = await get<Member[]>(`/v2/groups/${session.currentGroup.gid}/members`);
+    members.value = await get<Member[]>(`/v2/groups/${gid.value}/members`);
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
   } finally {
@@ -106,10 +107,10 @@ async function load() {
 }
 
 async function add() {
-  if (!session.currentGroup || !username.value.trim()) return;
+  if (!username.value.trim()) return;
   busy.value = true;
   try {
-    await put(`/v2/groups/${session.currentGroup.gid}/members/0`, { username: username.value.trim(), role: role.value });
+    await put(`/v2/groups/${gid.value}/members/0`, { username: username.value.trim(), role: role.value });
     dialog.value = false;
     username.value = "";
     await load();
@@ -121,9 +122,8 @@ async function add() {
 }
 
 async function changeRole(member: Member, value: string) {
-  if (!session.currentGroup) return;
   try {
-    await put(`/v2/groups/${session.currentGroup.gid}/members/${member.uid}`, { role: value });
+    await put(`/v2/groups/${gid.value}/members/${member.uid}`, { role: value });
     await load();
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
@@ -131,10 +131,9 @@ async function changeRole(member: Member, value: string) {
 }
 
 function remove(member: Member) {
-  if (!session.currentGroup) return;
   Dialog.create({ title: t("members.removeConfirm"), message: `@${member.username}`, cancel: true, ok: t("common.delete") }).onOk(async () => {
     try {
-      await del(`/v2/groups/${session.currentGroup!.gid}/members/${member.uid}`);
+      await del(`/v2/groups/${gid.value}/members/${member.uid}`);
       await load();
     } catch (error) {
       Notify.create({ type: "negative", message: (error as Error).message });
@@ -142,5 +141,9 @@ function remove(member: Member) {
   });
 }
 
-onMounted(load);
+onMounted(() => {
+  const group = session.user?.groups?.find((g) => g.gid === gid.value);
+  if (group && session.currentGroup?.gid !== gid.value) selectGroup(group);
+  load();
+});
 </script>
