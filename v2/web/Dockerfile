@@ -1,11 +1,10 @@
 # syntax=docker/dockerfile:1
 FROM node:20-alpine AS builder
 WORKDIR /src
-RUN corepack enable
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
 COPY . .
-RUN pnpm run build
+RUN npm run build
 
 FROM nginx:1.27-alpine
 RUN rm -rf /usr/share/nginx/html/*

@@ -177,7 +177,7 @@ pub async fn list_members(
 pub async fn add_member(
     State(state): State<SharedState>,
     principal: Principal,
-    Path((gid, uid)): Path<(i64, i64)>,
+    Path((gid, path_uid)): Path<(i64, i64)>,
     AppJson(req): AppJson<AddMemberRequest>,
 ) -> Result<Json<Value>> {
     authz::require_group_manage(&state.db, &principal, gid).await?;
@@ -188,6 +188,8 @@ pub async fn add_member(
             .await?
             .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?
             .id
+    } else if path_uid > 0 {
+        path_uid
     } else {
         return Err(ApiError::input_invalid("username or uid is required"));
     };

@@ -131,29 +131,24 @@ GET    /v2/audit-logs?group_id=&action=
 - 大客户的独立 issuer 方案（独立部署 or per-group path）。
 ## 7. 实施进度
 
-已完成（v2 后端核心，集群内实测 40/40 通过）：
+已完成：
 
-- `v2/server`：axum + sqlx(PostgreSQL) + Redis，`cargo build --release` 通过；
-- 认证：注册 / 登录（会话行 + 令牌）/ 登出 / `/v2/me` / 改密；
-- 组织：创建、查询、修改、删除（有应用时拒绝）、成员增删改（保留至少一个 owner）、成员权限校验；
-- 应用：个人 / 组织应用创建（密钥仅创建时返回一次）、列表、详情、修改、删除、密钥轮换、授权用户列表；
-- OAuth 2.1：授权码 + 强制 PKCE(S256)、同意页（Cookie 会话）、二次授权自动通过、refresh 轮换、撤销、自省；
-- OIDC：discovery、jwks、id_token（`sub`=用户 ID、`aud`=client、包含 `sid`/`gid`/profile/email 声明）、userinfo；
-- 授权记录：`oauth_grants` 落库，`/v2/me/grants` 查看/撤销。
-
-已完成（前端 + 部署）：
-
-- `v2/web`：Vue 3 + Vite 6 + Quasar 2 + vue-router + 自建轻量 i18n（中文/英文），12 个源文件约 1,500 行；
-  - 页面：登录、注册、组织概览、应用（创建/编辑/轮换密钥/授权用户）、成员、组织设置、我的授权、我的账号（资料/密码/会话）；
-  - 顶栏：组织切换器 + 语言切换 + 头像菜单；视觉沿用 v1 的 Material 风格与蓝色主色；
-  - `npm run build` 约 3 秒，产物 868K（v1 的 webpack 构建是分钟级）；
-- 部署：`auth-server-v2` + `auth-web`（nginx，NodePort 30703），`v2/deploy/k8s/auth-v2.yaml`；
-- CDP 实测：登录 → 概览 → 应用 → 成员 → 我的授权 → 我的账号，全部 200，零控制台异常；UI 创建应用成功并只显示一次密钥。
+- 后端（Rust + PostgreSQL + Redis）：组织/成员/应用/密钥/授权记录、OAuth 2.1（授权码 + 强制 PKCE、
+  同意页、刷新轮换、撤销、自省）、OIDC（discovery/jwks/id_token/userinfo，`sub` = 用户 ID）；
+  集群内 smoke 测试 40/40。
+- 前端（Vue 3 + Vite 6 + Quasar 2）：登录/注册、组织概览与切换、应用（创建/编辑/轮换/授权用户）、
+  成员、组织设置、我的授权、我的账号；中英双语；CDP 实测各页 200、零控制台异常。
+- 数据迁移：`v2/migrate`（run.sh + SQL + README），在真实 v1 库 + fixture 上验证 19/19：
+  v1 密码与客户端密钥继续有效、redirect_uri 拆分、implicit 丢弃、openid 补齐、v1 client → 组织。
+- 镜像化部署：`v2/deploy/k8s/build-images.sh` 用 kaniko 在集群内构建 `auth/server:v2-dev` 与
+  `auth/web:v2-dev`（36MB / 21MB），通过特权 Pod 调 `k3s ctr images import` 导入节点 containerd，
+  Deployment 改为 `imagePullPolicy: Never` 拉本地镜像；镜像化后 smoke 40/40、CDP 页面正常。
+  GitLab CI 就绪后只需把 push 目标换成 `$CI_REGISTRY_IMAGE`（`.gitlab-ci.yml` 已写好）。
 
 下一步：
 
 1. 头像 / Logo 上传（storage 配置已预留）；
-2. 平台管理端点（全局用户列表、封禁、审计查询）；
-3. 镜像化部署：GitLab CI 构建 `server` / `web` 镜像，Deployment 改为引用 registry 镜像（现在是 PVC + nginx 挂载）；
-4. v1 → v2 数据迁移脚本（users/clients/roles → users/apps/group_members）与迁移文档；
-5. 前端细节：错误码文案、空状态、移动端导航、密钥/回调地址的校验提示。
+2. 平台管理端点与页面（全局用户、封禁、审计查询）；
+3. GitLab CI 接通（需要地址/项目/runner），之后改为从 registry 拉镜像；
+4. 前端细节：错误码文案映射、移动端导航、表单校验提示；
+5. v2.1 评估：应用级自定义角色（`app_roles`）、每组织独立 issuer。
