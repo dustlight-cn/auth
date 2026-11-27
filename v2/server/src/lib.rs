@@ -12,4 +12,5 @@ pub mod models;
 pub mod oauth;
 pub mod repo;
 pub mod state;
+pub mod storage;
 pub mod store;

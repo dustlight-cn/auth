@@ -68,6 +68,24 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return payload as T;
 }
 
+/// Upload raw bytes (images) with the bearer token; the browser sets the Content-Type.
+export async function upload<T>(path: string, file: Blob): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const response = await fetch(path, { method: "PUT", headers, body: file });
+  const text = await response.text();
+  const payload = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    if (response.status === 401 && unauthorizedHandler) unauthorizedHandler();
+    const error: ApiErrorBody =
+      payload && typeof payload.code === "number"
+        ? payload
+        : { code: response.status, message: response.statusText || "Upload failed" };
+    throw new ApiError(error);
+  }
+  return payload as T;
+}
+
 export const get = <T>(path: string) => api<T>("GET", path);
 export const post = <T>(path: string, body?: unknown) => api<T>("POST", path, body ?? {});
 export const patch = <T>(path: string, body: unknown) => api<T>("PATCH", path, body);

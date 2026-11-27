@@ -14,6 +14,8 @@ RUN useradd --system --uid 10001 --create-home auth
 WORKDIR /app
 COPY --from=builder /src/target/release/auth-server /usr/local/bin/auth-server
 COPY config.yaml /app/config.yaml
+# writable storage for avatars and logos (mount a volume here in production)
+RUN mkdir -p /app/data && chown -R auth:auth /app
 USER auth
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/auth-server"]

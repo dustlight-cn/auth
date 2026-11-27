@@ -19,7 +19,10 @@
         <q-item v-else-if="apps.length === 0"><q-item-section class="text-grey-7 text-center">{{ t("common.empty") }}</q-item-section></q-item>
         <q-item v-for="app in apps" :key="app.aid">
           <q-item-section avatar>
-            <q-avatar rounded color="grey-2" text-color="primary" icon="apps" />
+            <q-avatar rounded color="grey-2" text-color="primary">
+              <img v-if="app.logo" :src="app.logo" />
+              <q-icon v-else name="apps" />
+            </q-avatar>
           </q-item-section>
           <q-item-section>
             <q-item-label>{{ app.name }}</q-item-label>
@@ -70,6 +73,14 @@
           <q-input v-model="editForm.redirects" :label="t('apps.redirectUris')" filled dense type="textarea" autogrow />
           <q-input v-model="editForm.scopes" :label="t('apps.scopes')" filled dense />
           <q-toggle v-model="editForm.enabled" :label="t('apps.active')" />
+          <div class="row items-center q-gutter-sm">
+            <q-avatar rounded size="48px" color="grey-2" text-color="primary">
+              <img v-if="editing?.logo" :src="logoUrl" />
+              <q-icon v-else name="apps" />
+            </q-avatar>
+            <q-btn flat no-caps color="primary" :label="t('apps.uploadLogo')" @click="logoInput?.click()" />
+            <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onLogo" />
+          </div>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat :label="t('common.cancel')" v-close-popup />
@@ -119,7 +130,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 import { Dialog, Notify, copyToClipboard } from "quasar";
-import { del, get, patch, post, put } from "../api";
+import { del, get, patch, post, put, upload } from "../api";
 import { session } from "../auth";
 import { t } from "../i18n";
 
@@ -147,6 +158,26 @@ const grantsDialog = ref(false);
 const editing = ref<AppItem | null>(null);
 const grants = ref<Array<{ user: { uid: string; username: string; display_name: string }; scopes: string[] }>>([]);
 const secret = reactive({ client_id: "", client_secret: "" });
+const logoInput = ref<HTMLInputElement | null>(null);
+const logoVersion = ref(Date.now());
+const logoUrl = computed(() => (editing.value?.logo ? `${editing.value.logo}?v=${logoVersion.value}` : ""));
+
+async function onLogo(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || !editing.value) return;
+  try {
+    await upload(`/v2/apps/${editing.value.aid}/logo`, file);
+    await load();
+    const refreshed = apps.value.find((app) => app.aid === editing.value?.aid);
+    if (refreshed) editing.value = refreshed;
+    logoVersion.value = Date.now();
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
 const form = reactive({ name: "", description: "", redirects: "", scopes: "openid profile email", isPublic: false });
 const editForm = reactive({ name: "", description: "", redirects: "", scopes: "", enabled: true });
 const required = (value: string) => !!value || "required";

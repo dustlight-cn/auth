@@ -1,7 +1,9 @@
 //! HTTP layer.
 
+pub mod admin;
 pub mod apps;
 pub mod auth;
+pub mod files;
 pub mod groups;
 pub mod me;
 
@@ -174,6 +176,18 @@ pub fn router(state: SharedState) -> Router {
             get(apps::get_app).patch(apps::update_app).delete(apps::delete_app),
         )
         .route("/v2/apps/{aid}/secret", put(apps::rotate_secret))
+        .route("/v2/apps/{aid}/logo", get(files::get_logo).put(files::put_logo))
+        .route(
+            "/v2/users/{uid}/avatar",
+            get(files::get_avatar)
+                .put(files::put_avatar)
+                .delete(files::delete_avatar),
+        )
+        // ------------------------------------------------------------ platform admin
+        .route("/v2/admin/users", get(admin::list_users))
+        .route("/v2/admin/users/{uid}", patch(admin::set_user_status))
+        .route("/v2/admin/groups", get(admin::list_groups))
+        .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))
         .fallback(not_found)
         .layer(cors)

@@ -40,7 +40,7 @@
         <q-btn-dropdown flat round dense icon="account_circle">
           <q-list style="min-width: 220px">
             <q-item>
-              <q-item-section avatar><q-avatar color="primary" text-color="white" size="32px">{{ initial }}</q-avatar></q-item-section>
+              <q-item-section avatar><q-avatar size="32px" color="primary" text-color="white"><img v-if="session.user?.avatar" :src="session.user.avatar" /></q-avatar></q-item-section>
               <q-item-section>
                 <q-item-label>{{ session.user?.display_name || session.user?.username }}</q-item-label>
                 <q-item-label caption>@{{ session.user?.username }}</q-item-label>
@@ -49,6 +49,11 @@
             <q-separator />
             <q-item clickable v-close-popup to="/account"><q-item-section avatar><q-icon name="person" /></q-item-section><q-item-section>{{ t("nav.account") }}</q-item-section></q-item>
             <q-item clickable v-close-popup to="/grants"><q-item-section avatar><q-icon name="key" /></q-item-section><q-item-section>{{ t("nav.grants") }}</q-item-section></q-item>
+            <template v-if="session.user?.is_platform_admin">
+              <q-separator />
+              <q-item clickable v-close-popup to="/admin/users"><q-item-section avatar><q-icon name="manage_accounts" /></q-item-section><q-item-section>{{ t("nav.adminUsers") }}</q-item-section></q-item>
+              <q-item clickable v-close-popup to="/admin/audit"><q-item-section avatar><q-icon name="receipt_long" /></q-item-section><q-item-section>{{ t("nav.adminAudit") }}</q-item-section></q-item>
+            </template>
             <q-separator />
             <q-item clickable v-close-popup @click="signOutAndGo"><q-item-section avatar><q-icon name="logout" /></q-item-section><q-item-section>{{ t("app.signOut") }}</q-item-section></q-item>
           </q-list>

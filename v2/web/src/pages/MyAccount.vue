@@ -3,6 +3,22 @@
     <div class="text-h5">{{ t("account.title") }}</div>
     <div class="text-caption text-grey-7 q-mb-md">@{{ session.user?.username }}</div>
 
+    <q-card flat bordered class="q-mb-md" style="max-width: 720px">
+      <q-card-section class="row items-center">
+        <q-avatar size="72px" color="primary" text-color="white">
+          <img v-if="avatarUrl" :src="avatarUrl" />
+          <span v-else>{{ initial }}</span>
+        </q-avatar>
+        <div class="q-ml-md col">
+          <div class="text-subtitle1">{{ t("account.avatar") }}</div>
+          <div class="text-caption text-grey-7">{{ t("account.avatarHint") }}</div>
+        </div>
+        <q-btn flat no-caps color="primary" :label="t('account.upload')" @click="fileInput?.click()" />
+        <q-btn v-if="avatarUrl" flat no-caps color="negative" :label="t('account.remove')" @click="removeAvatar" />
+        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onAvatar" />
+      </q-card-section>
+    </q-card>
+
     <div class="row q-col-gutter-md">
       <div class="col-12 col-md-6">
         <q-card flat bordered>
@@ -51,9 +67,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { Notify } from "quasar";
-import { del, get, patch, put } from "../api";
+import { del, get, patch, put, upload } from "../api";
 import { refreshMe, session } from "../auth";
 import { t } from "../i18n";
 
@@ -70,6 +86,36 @@ const password = reactive({ old_password: "", new_password: "" });
 const sessions = ref<SessionInfo[]>([]);
 const busyProfile = ref(false);
 const busyPassword = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+const avatarVersion = ref(Date.now());
+const avatarUrl = computed(() => (session.user?.avatar ? `${session.user.avatar}?v=${avatarVersion.value}` : null));
+const initial = computed(() => (session.user?.display_name || session.user?.username || "?").slice(0, 1).toUpperCase());
+
+async function onAvatar(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || !session.user) return;
+  try {
+    await upload(`/v2/users/${session.user.uid}/avatar`, file);
+    await refreshMe();
+    avatarVersion.value = Date.now();
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
+
+async function removeAvatar() {
+  if (!session.user) return;
+  try {
+    await del(`/v2/users/${session.user.uid}/avatar`);
+    await refreshMe();
+    avatarVersion.value = Date.now();
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
 
 async function loadSessions() {
   try {

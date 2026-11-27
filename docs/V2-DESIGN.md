@@ -145,10 +145,19 @@ GET    /v2/audit-logs?group_id=&action=
   Deployment 改为 `imagePullPolicy: Never` 拉本地镜像；镜像化后 smoke 40/40、CDP 页面正常。
   GitLab CI 就绪后只需把 push 目标换成 `$CI_REGISTRY_IMAGE`（`.gitlab-ci.yml` 已写好）。
 
+### 头像 / Logo / 平台管理（已完成）
+
+- `PUT|GET|DELETE /v2/users/{uid}/avatar`、`PUT|GET /v2/apps/{aid}/logo`：
+  只接受 PNG/JPEG/WebP（按 magic bytes 校验，≤2MB），文件落在 `storage.root`，库里只存 key；
+- 平台管理：`GET /v2/admin/users`（搜索）、`PATCH /v2/admin/users/{uid}`（禁用/启用，禁止自我禁用）、
+  `GET /v2/admin/groups`、`GET /v2/admin/audit-logs`；
+- 前端：我的账号页可上传/移除头像；应用编辑弹窗可上传图标；平台管理员菜单新增「用户管理」「审计日志」；
+- 实测：`tests/admin_files.py` 16/16、`tests/smoke.py` 40/40、CDP 6 个页面（含两个管理页）全部 200。
+- 已知限制：上传文件目前落在容器内 `/app/data`（重建 Pod 会丢），接对象存储或在 Deployment 挂卷即可解决。
+
 下一步：
 
-1. 头像 / Logo 上传（storage 配置已预留）；
-2. 平台管理端点与页面（全局用户、封禁、审计查询）；
+1. 密码重置 / 邮箱验证 / 图形验证码（v1 有，v2 尚未做）；
 3. GitLab CI 接通（需要地址/项目/runner），之后改为从 registry 拉镜像；
 4. 前端细节：错误码文案映射、移动端导航、表单校验提示；
 5. v2.1 评估：应用级自定义角色（`app_roles`）、每组织独立 issuer。
