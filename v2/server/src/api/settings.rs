@@ -1,6 +1,9 @@
 //! Platform settings: public read for the console, admin write.
 
+use axum::body::Bytes;
 use axum::extract::State;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -17,6 +20,62 @@ pub struct PatchSettingsRequest {
     pub allow_registration: Option<bool>,
     pub captcha_enabled: Option<bool>,
     pub password_min_length: Option<i64>,
+}
+
+const MAX_ICON: usize = 512 * 1024;
+
+/// `GET /v2/site/icon` -- the uploaded site icon (public, used as favicon and logo).
+pub async fn get_site_icon(State(state): State<SharedState>) -> Result<Response> {
+    let settings = state.settings.read().await.clone();
+    let Some(key) = settings.site_icon else {
+        return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
+    };
+    let bytes = crate::storage::load(&state.cfg.storage, &key).await?;
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, crate::storage::mime_for_key(&key)),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// `PUT /v2/admin/site-icon` -- raw PNG/JPEG/WebP body (max 512 KiB).
+pub async fn put_site_icon(
+    State(state): State<SharedState>,
+    principal: Principal,
+    body: Bytes,
+) -> Result<Json<Value>> {
+    principal.require_platform_admin()?;
+    if body.is_empty() || body.len() > MAX_ICON {
+        return Err(ApiError::input_invalid("icon must be 1 byte .. 512 KiB"));
+    }
+    let (_, ext) = crate::storage::detect_image(&body)
+        .ok_or_else(|| ApiError::input_invalid("only PNG, JPEG or WebP images are accepted"))?;
+    let key = crate::storage::save(&state.cfg.storage, "branding", 0, ext, &body).await?;
+    Settings::store(&state.db, "site_icon", &json!(key), principal.user_id()).await?;
+    let updated = Settings::load(&state.db, &state.cfg).await;
+    *state.settings.write().await = updated;
+    Ok(Json(json!({ "site_icon": "/v2/site/icon" })))
+}
+
+/// `DELETE /v2/admin/site-icon`
+pub async fn delete_site_icon(
+    State(state): State<SharedState>,
+    principal: Principal,
+) -> Result<Json<Value>> {
+    principal.require_platform_admin()?;
+    let current = state.settings.read().await.clone();
+    if let Some(key) = current.site_icon {
+        crate::storage::remove(&state.cfg.storage, &key).await;
+    }
+    sqlx::query("DELETE FROM settings WHERE key = 'site_icon'")
+        .execute(&state.db)
+        .await?;
+    *state.settings.write().await = Settings::load(&state.db, &state.cfg).await;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// `GET /v2/admin/settings`

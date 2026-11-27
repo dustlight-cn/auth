@@ -8,6 +8,19 @@
       <div v-else class="card__body field__grid">
         <div class="field"><div class="field__label">{{ t("settings.siteName") }}</div><input v-model="form.site_name" class="input" /></div>
         <div class="field">
+          <div class="field__label">{{ t("settings.siteIcon") }}</div>
+          <div class="row items-center" style="gap: 12px">
+            <div class="row__avatar" style="border-radius: 10px; background: #fff; border: 1px solid var(--border)">
+              <img v-if="iconUrl" :src="iconUrl" />
+              <q-icon v-else name="image" size="18px" />
+            </div>
+            <button class="btn btn--secondary" @click="iconInput?.click()">{{ t("account.upload") }}</button>
+            <button v-if="iconUrl" class="btn btn--ghost" @click="removeIcon">{{ t("account.remove") }}</button>
+            <input ref="iconInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onIcon" />
+          </div>
+          <div class="field__hint">{{ t("settings.siteIconHint") }}</div>
+        </div>
+        <div class="field">
           <div class="row items-center" style="gap: 12px">
             <div style="flex: 1"><div class="row__title">{{ t("settings.allowRegistration") }}</div><div class="row__meta">{{ t("settings.allowRegistrationHint") }}</div></div>
             <q-toggle v-model="form.allow_registration" dense />
@@ -29,8 +42,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
 import { Notify } from "quasar";
-import { get, patch } from "../api";
-import { loadPublicConfig } from "../auth";
+import { del, get, patch, upload } from "../api";
+import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 
 interface Settings {
@@ -41,13 +54,44 @@ interface Settings {
 }
 
 const loaded = ref(false);
+const iconInput = ref<HTMLInputElement | null>(null);
+const iconVersion = ref(Date.now());
+const iconUrl = ref("");
 const busy = ref(false);
 const form = reactive<Settings>({ site_name: "", allow_registration: true, captcha_enabled: false, password_min_length: 8 });
 
 async function load() {
   try {
     Object.assign(form, await get<Settings>("/v2/admin/settings"));
+    await loadPublicConfig();
+    iconUrl.value = publicConfig.site_icon ? `${publicConfig.site_icon}?v=${iconVersion.value}` : "";
     loaded.value = true;
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
+
+async function onIcon(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    await upload("/v2/admin/site-icon", file);
+    await loadPublicConfig();
+    iconVersion.value = Date.now();
+    iconUrl.value = `/v2/site/icon?v=${iconVersion.value}`;
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    Notify.create({ type: "negative", message: (error as Error).message });
+  }
+}
+
+async function removeIcon() {
+  try {
+    await del("/v2/admin/site-icon");
+    iconUrl.value = "";
+    await loadPublicConfig();
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
   }

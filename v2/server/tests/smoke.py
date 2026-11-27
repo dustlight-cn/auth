@@ -60,6 +60,11 @@ def form(path, fields, basic=None, token=None, expect=200):
     return json.loads(payload) if payload else None
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def jget(path, token=None, params=None, expect=200):
     status, payload, _ = call("GET", path, params=params, token=token, expect=expect)
     return json.loads(payload) if payload else None
@@ -154,32 +159,44 @@ def main():
     verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     cookies = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(cookies), NoRedirect()
+    )
 
     def oauth_get(query, bearer):
+        """Returns (payload or None, location) - a 302 means the scopes were already granted."""
         url = BASE + "/oauth/authorize?" + urllib.parse.urlencode(query)
         req = urllib.request.Request(url, headers={"Authorization": "Bearer " + bearer})
-        with opener.open(req) as resp:
-            return json.loads(resp.read())
+        try:
+            with opener.open(req) as resp:
+                body = resp.read()
+                return (json.loads(body) if body else None), resp.headers.get("Location")
+        except urllib.error.HTTPError as error:
+            body = error.read()
+            return (json.loads(body) if body else None), error.headers.get("Location")
 
-    authorize = oauth_get({
+    authorize, location = oauth_get({
         "client_id": client_id, "response_type": "code", "redirect_uri": redirect_uri,
         "scope": "openid profile email", "state": "xyz",
         "code_challenge": challenge, "code_challenge_method": "S256",
     }, user_token)
-    check(authorize["consent_required"] is True, "first authorization needs consent")
-    check(authorize["app"]["client_id"] == client_id, "consent screen shows the app")
-
-    # approve with the cookie from the GET above
-    approve_body = json.dumps({"approved": True}).encode()
-    req = urllib.request.Request(BASE + "/oauth/authorize", data=approve_body, method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("Authorization", "Bearer " + user_token)
-    with opener.open(req) as resp:
-        approved = json.loads(resp.read())
-    check(approved["approved"] is True, "consent approved")
-    code = urllib.parse.parse_qs(urllib.parse.urlparse(approved["redirect"]).query)["code"][0]
-    check("state=xyz" in approved["redirect"], "state echoed back")
+    if location and "code=" in location:
+        # the scopes were granted in an earlier run, so the server answered with a redirect
+        check(True, "authorization auto-approved")
+        redirect = location
+    else:
+        check(authorize["consent_required"] is True, "first authorization needs consent")
+        check(authorize["app"]["client_id"] == client_id, "consent screen shows the app")
+        approve_body = json.dumps({"approved": True}).encode()
+        req = urllib.request.Request(BASE + "/oauth/authorize", data=approve_body, method="POST")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Authorization", "Bearer " + user_token)
+        with opener.open(req) as resp:
+            approved = json.loads(resp.read())
+        check(approved["approved"] is True, "consent approved")
+        redirect = approved["redirect"]
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(redirect).query)["code"][0]
+    check("state=xyz" in redirect, "state echoed back")
 
     tokens = form("/oauth/token", {
         "grant_type": "authorization_code", "code": code,
@@ -204,18 +221,19 @@ def main():
     grants = jget("/v2/me/grants", token=user_token)
     check(any(g["client_id"] == client_id for g in grants), "grant recorded for the user")
 
-    second = oauth_get({
+    second, second_location = oauth_get({
         "client_id": client_id, "response_type": "code", "redirect_uri": redirect_uri,
         "scope": "openid profile", "state": "s2",
+        "code_challenge": challenge, "code_challenge_method": "S256",
     }, user_token)
-    check(second["consent_required"] is False, "second authorization auto-approved")
+    check(bool(second_location) and "code=" in second_location, "second authorization auto-approved")
 
     # PKCE must be enforced on codes that were issued with a challenge
-    pkce_only = oauth_get({
+    _, pkce_location = oauth_get({
         "client_id": client_id, "response_type": "code", "redirect_uri": redirect_uri,
         "scope": "openid profile", "code_challenge": challenge, "code_challenge_method": "S256",
     }, user_token)
-    pkce_code = urllib.parse.parse_qs(urllib.parse.urlparse(pkce_only["redirect"]).query)["code"][0]
+    pkce_code = urllib.parse.parse_qs(urllib.parse.urlparse(pkce_location).query)["code"][0]
     form("/oauth/token", {
         "grant_type": "authorization_code", "code": pkce_code,
         "redirect_uri": redirect_uri, "code_verifier": "wrong",

@@ -43,12 +43,12 @@ impl Mailer {
             .body(body.to_string())
             .map_err(|e| ApiError::internal(format!("cannot build message: {e}")))?;
 
-        let mut builder = if self.config.starttls {
-            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.config.smtp_host)
-                .map_err(|e| ApiError::internal(format!("smtp: {e}")))?
-        } else {
-            AsyncSmtpTransport::<Tokio1Executor>::relay(&self.config.smtp_host)
-                .map_err(|e| ApiError::internal(format!("smtp: {e}")))?
+        let mut builder = match self.config.smtp_security.as_str() {
+            "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.config.smtp_host)
+                .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
+            "none" => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&self.config.smtp_host),
+            _ => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.config.smtp_host)
+                .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
         }
         .port(self.config.smtp_port);
 

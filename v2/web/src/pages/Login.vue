@@ -2,7 +2,8 @@
   <div class="g-auth">
     <div class="g-auth__card">
       <div class="g-auth__brand">
-        <Logo :size="40" />
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" style="width: 40px; height: 40px; object-fit: contain" />
+        <Logo v-else :size="40" />
         <div class="g-auth__title">{{ t("login.title") }}</div>
         <div class="g-auth__sub">{{ t("login.googleSub") }}</div>
       </div>

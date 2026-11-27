@@ -53,9 +53,20 @@ impl Jwt {
             .map_err(|e| format!("invalid jwt verifier key: {e}"))?;
         let n = URL_SAFE_NO_PAD.encode(public.n().to_bytes_be());
         let e = URL_SAFE_NO_PAD.encode(public.e().to_bytes_be());
+        // RFC 7638 thumbprint style key id so clients can match the id_token header
+        let kid = {
+            use sha2::{Digest, Sha256};
+            let mut hasher = Sha256::new();
+            hasher.update(public.n().to_bytes_be());
+            hasher.update(public.e().to_bytes_be());
+            URL_SAFE_NO_PAD.encode(&hasher.finalize()[..16])
+        };
         let jwk_set = json!({
             "keys": [{
                 "kty": "RSA",
+                "use": "sig",
+                "alg": "RS256",
+                "kid": kid,
                 "e": e,
                 "n": n,
             }]
@@ -64,7 +75,11 @@ impl Jwt {
         Ok(Self {
             encoding,
             decoding,
-            header: Header::new(Algorithm::RS256),
+            header: {
+                let mut header = Header::new(Algorithm::RS256);
+                header.kid = Some(kid);
+                header
+            },
             jwk_set,
         })
     }

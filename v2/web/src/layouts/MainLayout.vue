@@ -2,7 +2,12 @@
   <div class="shell">
     <header class="g-header">
       <div class="g-header__brand" @click="go('/')">
-        <Logo :size="28" />
+        <img
+          v-if="publicConfig.site_icon"
+          :src="publicConfig.site_icon"
+          style="width: 28px; height: 28px; object-fit: contain; border-radius: 6px"
+        />
+        <Logo v-else :size="28" />
         <span class="g-header__name">{{ siteName }}</span>
       </div>
       <div class="g-header__spacer" />

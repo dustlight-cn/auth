@@ -11,7 +11,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::authn::{self, Principal};
@@ -102,6 +102,7 @@ pub async fn issue_tokens(
 }
 
 /// Build the `id_token` for an `openid` scope request.
+#[allow(clippy::too_many_arguments)]
 pub async fn id_token(
     state: &AppState,
     record: &TokenRecord,
@@ -109,6 +110,8 @@ pub async fn id_token(
     issuer: &str,
     nonce: Option<&str>,
     session_id: Option<&str>,
+    auth_time: i64,
+    code: Option<&str>,
 ) -> Result<String> {
     let mut claims = Map::new();
     claims.insert("iss".into(), json!(issuer));
@@ -120,6 +123,12 @@ pub async fn id_token(
         json!((record.expiration / 1000).max(Utc::now().timestamp() + 60)),
     );
     claims.insert("azp".into(), json!(record.client_id));
+    claims.insert("auth_time".into(), json!(auth_time));
+    // OIDC Core 3.1.3.6: include the token hashes so clients can detect substitution
+    claims.insert("at_hash".into(), json!(left_half_hash(&record.access_token)));
+    if let Some(code) = code {
+        claims.insert("c_hash".into(), json!(left_half_hash(code)));
+    }
     if let Some(nonce) = nonce {
         claims.insert("nonce".into(), json!(nonce));
     }
@@ -157,6 +166,69 @@ pub async fn id_token(
     state.jwt.sign(&claims)
 }
 
+
+/// Left-most half of the SHA-256 hash, base64url encoded (OIDC `at_hash` / `c_hash`).
+fn left_half_hash(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(value.as_bytes());
+    URL_SAFE_NO_PAD.encode(&digest[..16])
+}
+
+/// Redirect back to the client with OAuth error parameters (never for an unvalidated redirect_uri).
+fn error_redirect(
+    redirect_uri: &str,
+    error: &str,
+    description: &str,
+    state: Option<&str>,
+) -> Response {
+    let mut params = vec![
+        ("error", error.to_string()),
+        ("error_description", description.to_string()),
+    ];
+    if let Some(state) = state {
+        params.push(("state", state.to_string()));
+    }
+    redirect_to(redirect_uri, &params)
+}
+
+fn redirect_to(redirect_uri: &str, params: &[(&str, String)]) -> Response {
+    let location = append_query(redirect_uri, params);
+    (StatusCode::FOUND, [(header::LOCATION, location)]).into_response()
+}
+
+/// OIDC `form_post` response mode: an auto-submitting HTML form.
+fn form_post_response(action: &str, params: &[(&str, String)]) -> Response {
+    let mut fields = String::new();
+    for (key, value) in params {
+        let key = key.replace('"', "&quot;");
+        let value = value.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+        fields.push_str(&format!(
+            r#"<input type="hidden" name="{key}" value="{value}"/>"#
+        ));
+    }
+    let action = action.replace('&', "&amp;").replace('"', "&quot;");
+    let html = format!(
+        r##"<!DOCTYPE html><html><head><meta charset="utf-8"><title>Continue</title></head>
+<body onload="document.forms[0].submit()">
+<form method="post" action="{action}">{fields}<noscript><button type="submit">Continue</button></noscript></form>
+</body></html>"##
+    );
+    (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+}
+
+/// Deliver the authorization response according to `response_mode`.
+fn authorize_response(
+    redirect_uri: &str,
+    response_mode: &str,
+    params: &[(&str, String)],
+) -> Response {
+    if response_mode == "form_post" {
+        form_post_response(redirect_uri, params)
+    } else {
+        redirect_to(redirect_uri, params)
+    }
+}
+
 fn pkce_ok(challenge: &str, verifier: &str) -> bool {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(verifier.as_bytes());
@@ -164,25 +236,15 @@ fn pkce_ok(challenge: &str, verifier: &str) -> bool {
 }
 
 fn append_query(base: &str, params: &[(&str, String)]) -> String {
-    let query = params
-        .iter()
-        .map(|(k, v)| {
-            format!(
-                "{}={}",
-                percent_encoding::utf8_percent_encode(k, percent_encoding::NON_ALPHANUMERIC),
-                percent_encoding::utf8_percent_encode(v, percent_encoding::NON_ALPHANUMERIC)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("&");
-    if query.is_empty() {
+    if params.is_empty() {
         return base.to_string();
     }
-    format!(
-        "{base}{}{}",
-        if base.contains('?') { '&' } else { '?' },
-        query
-    )
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in params {
+        serializer.append_pair(key, value);
+    }
+    let query = serializer.finish();
+    format!("{base}{}{}", if base.contains('?') { '&' } else { '?' }, query)
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -202,6 +264,11 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 ///
 /// The UI calls this with the user's bearer token to render the consent screen (or to be
 /// redirected straight away when the user already granted these scopes).
+/// `GET /oauth/authorize`
+///
+/// The console calls this with the user's bearer token: it either returns an authorization
+/// code redirect right away (the scopes were granted before) or answers with
+/// `consent_required` so the UI can render the consent screen.
 pub async fn authorize_get(
     State(state): State<SharedState>,
     principal: Principal,
@@ -209,67 +276,146 @@ pub async fn authorize_get(
     params: crate::api::Params,
 ) -> Result<Response> {
     let user = principal.require_user()?.clone();
-    let client_id = params
-        .get("client_id")
-        .map(|v| v.to_string())
-        .ok_or_else(|| invalid_request("client_id is required"))?;
-    let response_type = params
-        .get("response_type")
-        .map(|v| v.to_string())
-        .unwrap_or_else(|| "code".to_string());
-    if response_type != "code" {
-        return Err(invalid_request("Only response_type=code is supported"));
-    }
+    let state_param = params.get("state").map(|v| v.to_string());
+
+    let client_id = match params.get("client_id") {
+        Some(value) if !value.is_empty() => value.to_string(),
+        _ => return Err(invalid_request("client_id is required")),
+    };
+    // until the client and its redirect_uri are validated we must not redirect anywhere
     let app = repo::app_by_client_id(&state.db, &client_id)
         .await?
         .ok_or_else(|| invalid_request("Unknown client"))?;
     if app.status != 0 {
         return Err(invalid_request("Client is disabled"));
     }
-    let redirect_uri = params
-        .get("redirect_uri")
-        .map(|v| v.to_string())
-        .unwrap_or_default();
+    let redirect_uri = params.get("redirect_uri").map(|v| v.to_string()).unwrap_or_default();
     if !app.redirect_uris.iter().any(|uri| uri == &redirect_uri) {
-        return Err(invalid_request(
-            "redirect_uri is not registered for this client",
+        return Err(invalid_request("redirect_uri is not registered for this client"));
+    }
+
+    let response_mode = match params.get("response_mode") {
+        None | Some("query") => "query".to_string(),
+        Some("form_post") => "form_post".to_string(),
+        Some(_) => {
+            return Ok(error_redirect(
+                &redirect_uri,
+                "invalid_request",
+                "response_mode must be query or form_post",
+                state_param.as_deref(),
+            ))
+        }
+    };
+
+    let response_type = params.get("response_type").map(|v| v.to_string()).unwrap_or_else(|| "code".into());
+    if response_type != "code" {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "unsupported_response_type",
+            "only response_type=code is supported",
+            state_param.as_deref(),
         ));
     }
+
     let requested = scope_list(&params.0);
     let scope = if requested.is_empty() {
         app.scopes.clone()
     } else {
         requested
     };
-    if let Some(unknown) = scope
-        .iter()
-        .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
-    {
-        return Err(invalid_request(format!("Invalid scope: {unknown}")));
+    if let Some(unknown) = scope.iter().find(|s| !app.scopes.iter().any(|allowed| allowed == *s)) {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "invalid_scope",
+            &format!("unknown scope: {unknown}"),
+            state_param.as_deref(),
+        ));
     }
 
-    let base = state.base_url(
-        headers
-            .get("x-forwarded-proto")
-            .and_then(|v| v.to_str().ok()),
-        headers
-            .get("x-forwarded-host")
-            .and_then(|v| v.to_str().ok()),
-        headers.get(header::HOST).and_then(|v| v.to_str().ok()),
-    );
-    let app_model = repo::to_app(&state.db, &app).await?;
-    let state_param = params.get("state").map(|v| v.to_string());
-    let nonce = params.get("nonce").map(|v| v.to_string());
+    // OAuth 2.1: public clients must use PKCE, and only S256 is accepted
+    let code_challenge = params.get("code_challenge").map(|value| value.to_string());
+    let code_challenge_method = params
+        .get("code_challenge_method")
+        .unwrap_or("S256")
+        .to_string();
+    if app.is_public && code_challenge.is_none() {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "invalid_request",
+            "PKCE is required for public clients",
+            state_param.as_deref(),
+        ));
+    }
+    if code_challenge.is_some() && code_challenge_method != "S256" {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "invalid_request",
+            "only the S256 code_challenge_method is supported",
+            state_param.as_deref(),
+        ));
+    }
 
-    // already consented? issue the code right away
+    let prompt = params.get("prompt").unwrap_or("").to_string();
+    let prompts: Vec<&str> = prompt.split(' ').filter(|value| !value.is_empty()).collect();
+    if let Some(bad) = prompts
+        .iter()
+        .find(|value| !matches!(**value, "none" | "login" | "consent" | "select_account"))
+    {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "invalid_request",
+            &format!("unsupported prompt value: {bad}"),
+            state_param.as_deref(),
+        ));
+    }
+    if prompts.contains(&"none") && prompts.len() > 1 {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "invalid_request",
+            "prompt=none cannot be combined with other values",
+            state_param.as_deref(),
+        ));
+    }
+
+    let auth_time = session_auth_time(&state, &principal).await;
+    if let Some(max_age) = params.get("max_age").and_then(|value| value.parse::<i64>().ok()) {
+        if Utc::now().timestamp() - auth_time > max_age {
+            return Ok(error_redirect(
+                &redirect_uri,
+                "login_required",
+                "the authentication is older than max_age",
+                state_param.as_deref(),
+            ));
+        }
+    }
+    if prompts.contains(&"login") {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "login_required",
+            "the client asked for a fresh authentication",
+            state_param.as_deref(),
+        ));
+    }
+
     let existing = repo::grant_for_user_app(&state.db, user.id, app.id).await?;
     let consented = existing
         .as_ref()
         .map(|grant| scope.iter().all(|s| grant.scopes.iter().any(|g| g == s)))
         .unwrap_or(false);
-    if consented {
+    let force_consent = prompts.contains(&"consent");
+
+    if prompts.contains(&"none") && !consented {
+        return Ok(error_redirect(
+            &redirect_uri,
+            "consent_required",
+            "the user has not granted these scopes",
+            state_param.as_deref(),
+        ));
+    }
+
+    if consented && !force_consent {
         let grant = existing.expect("checked above");
-        let issued = issue_code(
+        let code = issue_code(
             &state,
             &app,
             &user,
@@ -277,26 +423,22 @@ pub async fn authorize_get(
             &redirect_uri,
             &scope,
             &params.0,
-            nonce,
+            params.get("nonce").map(|v| v.to_string()),
+            auth_time,
+            Some(&response_mode),
         )
         .await?;
-        let mut query = vec![("code", issued)];
+        let mut query = vec![("code", code)];
         if let Some(state_param) = state_param {
             query.push(("state", state_param));
         }
-        return Ok(json_response(json!({
-            "consent_required": false,
-            "redirect": append_query(&redirect_uri, &query),
-            "app": app_model,
-            "scopes": scope,
-            "user": user.to_user(None, principal.is_platform_admin),
-            "issuer": state.cfg.oidc.issuer.clone(),
-            "base_url": base,
-        })));
+        return Ok(authorize_response(&redirect_uri, &response_mode, &query));
     }
 
     let sid = uuid::Uuid::new_v4().to_string();
     let pending = PendingAuthorization {
+        auth_time,
+        response_mode: Some(response_mode.clone()),
         client_id: app.client_id.clone(),
         app_id: app.id,
         group_id: match app.owner_kind() {
@@ -306,7 +448,7 @@ pub async fn authorize_get(
         redirect_uri: redirect_uri.clone(),
         scope: scope.clone(),
         state: state_param,
-        nonce,
+        nonce: params.get("nonce").map(|v| v.to_string()),
         code_challenge: params.get("code_challenge").map(|v| v.to_string()),
         code_challenge_method: params.get("code_challenge_method").map(|v| v.to_string()),
         user_id: user.id,
@@ -317,12 +459,14 @@ pub async fn authorize_get(
         .store_pending(&sid, &pending, state.cfg.token.authorize_ttl * 1000)
         .await?;
 
+    let app_model = repo::to_app(&state.db, &app).await?;
     let mut response = json_response(json!({
         "consent_required": true,
         "app": app_model,
         "scopes": scope,
         "redirect_uri": redirect_uri,
         "user": user.to_user(None, principal.is_platform_admin),
+        "response_mode": response_mode,
     }));
     response.headers_mut().insert(
         header::SET_COOKIE,
@@ -336,6 +480,26 @@ pub async fn authorize_get(
     Ok(response)
 }
 
+/// When the user authenticated, from the session row behind the access token.
+async fn session_auth_time(state: &SharedState, principal: &Principal) -> i64 {
+    if let Some(sid) = principal.token.session_id.as_deref() {
+        if let Ok(uuid) = uuid::Uuid::parse_str(sid) {
+            let row: Option<(DateTime<Utc>,)> =
+                sqlx::query_as("SELECT created_at FROM sessions WHERE id = $1")
+                    .bind(uuid)
+                    .fetch_optional(&state.db)
+                    .await
+                    .ok()
+                    .flatten();
+            if let Some((created,)) = row {
+                return created.timestamp();
+            }
+        }
+    }
+    Utc::now().timestamp()
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn issue_code(
     state: &AppState,
     app: &AppRow,
@@ -345,6 +509,8 @@ async fn issue_code(
     scope: &[String],
     params: &BTreeMap<String, String>,
     nonce: Option<String>,
+    auth_time: i64,
+    response_mode: Option<&str>,
 ) -> Result<String> {
     let code = uuid::Uuid::new_v4().to_string();
     let stored = StoredCode {
@@ -361,6 +527,8 @@ async fn issue_code(
         nonce,
         code_challenge: params.get("code_challenge").map(|v| v.to_string()),
         code_challenge_method: params.get("code_challenge_method").map(|v| v.to_string()),
+        auth_time,
+        response_mode: response_mode.map(|value| value.to_string()),
     };
     state
         .store
@@ -369,7 +537,7 @@ async fn issue_code(
     Ok(code)
 }
 
-/// `POST /oauth/authorize` with `{approved: bool}` (cookie carries the pending request).
+/// `POST /oauth/authorize` with `{"approved": bool}`; the pending request comes from the cookie.
 pub async fn authorize_post(
     State(state): State<SharedState>,
     principal: Principal,
@@ -385,19 +553,16 @@ pub async fn authorize_post(
         .await?
         .ok_or_else(|| invalid_request("Authorization request expired"))?;
     if pending.user_id != user.id {
-        return Err(invalid_request(
-            "Authorization request belongs to another user",
-        ));
+        return Err(invalid_request("Authorization request belongs to another user"));
     }
     state.store.del_pending(&sid).await?;
 
-    // accept both JSON ({"approved": true}) and form encoded bodies
     let approved = if body.is_empty() {
         false
     } else if headers
         .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.starts_with("application/json"))
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.starts_with("application/json"))
         .unwrap_or(false)
     {
         serde_json::from_slice::<Value>(&body)
@@ -406,21 +571,37 @@ pub async fn authorize_post(
             .unwrap_or(false)
     } else {
         url::form_urlencoded::parse(&body)
-            .find(|(k, _)| k == "approved")
-            .map(|(_, v)| v == "true" || v == "1")
+            .find(|(key, _)| key == "approved")
+            .map(|(_, value)| value == "true" || value == "1")
             .unwrap_or(false)
     };
+
+    let response_mode = pending.response_mode.clone().unwrap_or_else(|| "query".to_string());
+    let wants_json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.starts_with("application/json"))
+        .unwrap_or(false);
     if !approved {
-        return Ok(json_response(json!({
-            "approved": false,
-            "redirect": append_query(
-                &pending.redirect_uri,
-                &[("error", "access_denied".to_string()), ("error_description", "The user denied the request".to_string())]
-                    .into_iter()
-                    .chain(pending.state.clone().map(|s| ("state", s)))
-                    .collect::<Vec<_>>(),
-            ),
-        })));
+        if wants_json {
+            let mut params = vec![
+                ("error", "access_denied".to_string()),
+                ("error_description", "the user denied the request".to_string()),
+            ];
+            if let Some(state_param) = pending.state.clone() {
+                params.push(("state", state_param));
+            }
+            return Ok(json_response(json!({
+                "approved": false,
+                "redirect": append_query(&pending.redirect_uri, &params),
+            })));
+        }
+        return Ok(error_redirect(
+            &pending.redirect_uri,
+            "access_denied",
+            "the user denied the request",
+            pending.state.as_deref(),
+        ));
     }
 
     let app = repo::app_by_id(&state.db, pending.app_id)
@@ -443,12 +624,12 @@ pub async fn authorize_post(
         last_used_at: None,
         revoked_at: None,
     };
-    let mut code_params = BTreeMap::new();
+    let mut params = BTreeMap::new();
     if let Some(challenge) = pending.code_challenge.clone() {
-        code_params.insert("code_challenge".into(), challenge);
+        params.insert("code_challenge".into(), challenge);
     }
     if let Some(method) = pending.code_challenge_method.clone() {
-        code_params.insert("code_challenge_method".into(), method);
+        params.insert("code_challenge_method".into(), method);
     }
     let code = issue_code(
         &state,
@@ -457,20 +638,25 @@ pub async fn authorize_post(
         &grant,
         &pending.redirect_uri,
         &pending.scope,
-        &code_params,
+        &params,
         pending.nonce.clone(),
+        pending.auth_time,
+        Some(&response_mode),
     )
     .await?;
     let mut query = vec![("code", code)];
     if let Some(state_param) = pending.state.clone() {
         query.push(("state", state_param));
     }
-    Ok(json_response(json!({
-        "approved": true,
-        "redirect": append_query(&pending.redirect_uri, &query),
-    })))
+    if wants_json {
+        return Ok(json_response(json!({
+            "approved": true,
+            "redirect": append_query(&pending.redirect_uri, &query),
+            "response_mode": response_mode,
+        })));
+    }
+    Ok(authorize_response(&pending.redirect_uri, &response_mode, &query))
 }
-
 // ------------------------------------------------------------------ token
 
 /// `POST /oauth/token`
@@ -489,29 +675,24 @@ pub async fn token_endpoint(
         )
         .await?
     } else {
-        if let (Some(client_id), Some(secret)) = (
-            params.get("client_id").map(|v| v.to_string()),
-            params.get("client_secret").map(|v| v.to_string()),
-        ) {
-            let app = repo::app_by_client_id(&state.db, &client_id)
-                .await?
-                .ok_or_else(|| invalid_request("Unknown client"))?;
-            if app.is_public
-                || app
-                    .client_secret_hash
-                    .as_deref()
-                    .map(|hash| authn::verify_password(&secret, hash))
-                    .unwrap_or(false)
-            {
-                app
-            } else {
-                return Err(invalid_request("Invalid client credentials"));
-            }
-        } else {
+        // client_secret_post, and `none` for public clients (PKCE protects the exchange)
+        let Some(client_id) = params.get("client_id").map(|v| v.to_string()) else {
             return Err(ApiError::details(
                 code::UNAUTHORIZED,
                 "Client authentication required",
             ));
+        };
+        let app = repo::app_by_client_id(&state.db, &client_id)
+            .await?
+            .ok_or_else(|| invalid_request("Unknown client"))?;
+        if app.is_public {
+            app
+        } else {
+            let secret = params.get("client_secret").map(|v| v.to_string());
+            match (app.client_secret_hash.as_deref(), secret) {
+                (Some(hash), Some(secret)) if authn::verify_password(&secret, hash) => app,
+                _ => return Err(invalid_request("Invalid client credentials")),
+            }
         }
     };
     let grant_type = params
@@ -547,6 +728,11 @@ pub async fn token_endpoint(
                     .get("code_verifier")
                     .map(|v| v.to_string())
                     .ok_or_else(|| invalid_request("code_verifier is required"))?;
+                if !(43..=128).contains(&verifier.len()) {
+                    return Err(invalid_request(
+                        "code_verifier must be between 43 and 128 characters",
+                    ));
+                }
                 if !pkce_ok(challenge, &verifier) {
                     return Err(invalid_request("Invalid code_verifier"));
                 }
@@ -589,6 +775,8 @@ pub async fn token_endpoint(
                     &issuer,
                     stored.nonce.as_deref(),
                     None,
+                    stored.auth_time,
+                    Some(&code_value),
                 )
                 .await?;
                 response.extra.insert("id_token".into(), json!(token));
@@ -652,7 +840,7 @@ pub async fn token_endpoint(
                 } else {
                     state.cfg.oidc.issuer.clone()
                 };
-                let token = id_token(&state, &record, &user, &issuer, None, None).await?;
+                let token = id_token(&state, &record, &user, &issuer, None, None, Utc::now().timestamp(), None).await?;
                 response.extra.insert("id_token".into(), json!(token));
             }
             Ok(json_response(serde_json::to_value(response)?))
@@ -794,12 +982,8 @@ pub async fn userinfo(
 /// `GET /.well-known/openid-configuration`
 pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> Json<Value> {
     let base = state.base_url(
-        headers
-            .get("x-forwarded-proto")
-            .and_then(|v| v.to_str().ok()),
-        headers
-            .get("x-forwarded-host")
-            .and_then(|v| v.to_str().ok()),
+        headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
+        headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
         headers.get(header::HOST).and_then(|v| v.to_str().ok()),
     );
     let issuer = if state.cfg.oidc.issuer.trim().is_empty() {
@@ -815,20 +999,84 @@ pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> 
         "jwks_uri": format!("{base}/jwks"),
         "revocation_endpoint": format!("{base}/oauth/revoke"),
         "introspection_endpoint": format!("{base}/oauth/introspect"),
+        "end_session_endpoint": format!("{base}/oauth/logout"),
         "scopes_supported": ["openid", "profile", "email", "phone"],
         "response_types_supported": ["code"],
-        "response_modes_supported": ["query"],
+        "response_modes_supported": ["query", "form_post"],
         "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
         "subject_types_supported": ["public"],
         "id_token_signing_alg_values_supported": ["RS256"],
         "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+        "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+        "introspection_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
         "code_challenge_methods_supported": ["S256"],
-        "claims_supported": ["sub", "iss", "aud", "exp", "iat", "nonce", "name", "preferred_username",
-                             "picture", "email", "email_verified", "phone_number", "phone_number_verified",
-                             "updated_at", "sid"],
+        "prompt_values_supported": ["none", "login", "consent", "select_account"],
+        "claims_parameter_supported": false,
+        "request_parameter_supported": false,
+        "request_uri_parameter_supported": false,
+        "authorization_response_iss_parameter_supported": false,
+        "frontchannel_logout_supported": false,
+        "backchannel_logout_supported": false,
+        "claims_supported": ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "at_hash", "c_hash",
+                             "azp", "sid", "name", "preferred_username", "picture", "email", "email_verified",
+                             "phone_number", "phone_number_verified", "updated_at"],
     }))
 }
+/// `GET /oauth/logout` -- OpenID Connect RP-initiated logout.
+///
+/// Revokes the session referenced by `id_token_hint`'s `sid` and redirects back to a
+/// `post_logout_redirect_uri` that must be registered for the same client.
+pub async fn end_session(
+    State(state): State<SharedState>,
+    params: crate::api::Params,
+) -> Result<Response> {
+    let state_param = params.get("state").map(|value| value.to_string());
+    let post_logout = params.get("post_logout_redirect_uri").map(|value| value.to_string());
+    let mut client_id: Option<String> = None;
 
+    if let Some(hint) = params.get("id_token_hint") {
+        if let Some(claims) = state.jwt.verify(hint) {
+            client_id = claims
+                .get("azp")
+                .or_else(|| claims.get("aud"))
+                .and_then(|value| value.as_str())
+                .map(|value| value.to_string());
+            if let Some(sid) = claims.get("sid").and_then(|value| value.as_str()) {
+                if let Ok(uuid) = uuid::Uuid::parse_str(sid) {
+                    let _ = sqlx::query(
+                        "UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL",
+                    )
+                    .bind(uuid)
+                    .execute(&state.db)
+                    .await;
+                }
+            }
+        }
+    }
+
+    match post_logout {
+        Some(uri) => {
+            let allowed = match client_id.as_deref() {
+                Some(client_id) => match repo::app_by_client_id(&state.db, client_id).await? {
+                    Some(app) => app.redirect_uris.iter().any(|registered| registered == &uri),
+                    None => false,
+                },
+                None => false,
+            };
+            if !allowed {
+                return Err(ApiError::input_invalid(
+                    "post_logout_redirect_uri is not registered for this client",
+                ));
+            }
+            let mut query: Vec<(&str, String)> = Vec::new();
+            if let Some(state_param) = state_param {
+                query.push(("state", state_param));
+            }
+            Ok(redirect_to(&uri, &query))
+        }
+        None => Ok(json_response(json!({ "ok": true }))),
+    }
+}
 /// `GET /jwks`
 pub async fn jwks(State(state): State<SharedState>) -> Response {
     (

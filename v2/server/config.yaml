@@ -27,9 +27,19 @@ oidc:
   issuer: ""
 
 storage:
+  # local = files under ./data, s3 = any S3 compatible object storage (COS/OSS/S3/MinIO)
+  mode: "local"
   root: "./data"
   public_url: ""
   max_size: 8388608
+  s3:
+    endpoint: ""              # e.g. https://cos.ap-guangzhou.myqcloud.com
+    region: ""
+    bucket: ""
+    access_key: ""
+    secret_key: ""
+    prefix: "upload/auth/"    # object key prefix (matches the v1 layout)
+    force_path_style: false   # true for MinIO and most self hosted gateways
 
 token:
   access_ttl: 900            # 15 minutes
@@ -46,7 +56,7 @@ mail:
   smtp_port: 587
   smtp_username: ""
   smtp_password: ""
-  starttls: true
+  smtp_security: "starttls"   # starttls (587) | tls (465, implicit) | none
 
 codes:
   ttl: 900                   # 15 minutes

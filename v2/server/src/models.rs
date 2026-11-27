@@ -269,6 +269,10 @@ impl TokenRecord {
 /// Pending authorization request (Redis, keyed by browser session id).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingAuthorization {
+    #[serde(default)]
+    pub auth_time: i64,
+    #[serde(default)]
+    pub response_mode: Option<String>,
     pub client_id: String,
     pub app_id: i64,
     pub group_id: Option<i64>,
@@ -295,6 +299,12 @@ pub struct StoredCode {
     pub nonce: Option<String>,
     pub code_challenge: Option<String>,
     pub code_challenge_method: Option<String>,
+    /// When the user authenticated (seconds since epoch), used for `auth_time` and `max_age`.
+    #[serde(default)]
+    pub auth_time: i64,
+    /// How the authorization response is delivered: `query` or `form_post`.
+    #[serde(default)]
+    pub response_mode: Option<String>,
 }
 
 /// Cursor pagination envelope used by every list endpoint.

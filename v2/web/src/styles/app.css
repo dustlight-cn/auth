@@ -325,3 +325,16 @@ select.input { cursor: pointer; }
 .section-title { font-size: 16px; font-weight: 500; }
 .section-desc { font-size: 13px; color: var(--ink-2); }
 .grid-cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* ------------------------------------------------------------------ polish */
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.btn:active { transform: translateY(0.5px); }
+.g-card + .g-card { margin-top: 0; }
+.q-dialog .q-card { padding-bottom: 4px; }
+.q-dialog .g-card__head { padding-bottom: 4px; }
+.q-menu .q-item { border-radius: 4px; }
+.org-item { transition: background 0.12s; }
+.g-nav__item { user-select: none; }
+.g-hero__avatar { transition: box-shadow 0.15s; }
+.g-hero__avatar--button:hover { box-shadow: 0 0 0 4px var(--blue-50); }
+.row__title .chip { vertical-align: 1px; }

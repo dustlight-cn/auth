@@ -1,7 +1,10 @@
 <template>
   <div>
     <div class="page-head">
-      <div class="page-head__main"><div class="page-head__sub">{{ t("docs.subtitle") }}</div></div>
+      <div class="page-head__main">
+        <div class="page-head__title">{{ t("docs.title") }}</div>
+        <div class="page-head__sub">{{ t("docs.subtitle") }}</div>
+      </div>
       <div class="page-head__actions">
         <div class="search">
           <q-icon name="search" size="16px" />

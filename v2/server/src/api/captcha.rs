@@ -72,6 +72,7 @@ pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
     let settings = state.settings.read().await.clone();
     Json(json!({
         "site_name": settings.site_name,
+        "site_icon": settings.site_icon.as_ref().map(|_| "/v2/site/icon".to_string()),
         "captcha_enabled": settings.captcha_enabled,
         "allow_registration": settings.allow_registration,
         "password_min_length": settings.password_min_length,

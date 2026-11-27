@@ -30,14 +30,22 @@ export const ui = reactive({ createGroupOpen: false });
 export const publicConfig = reactive({
   loaded: false,
   site_name: "Dustlight Auth",
+  site_icon: "" as string,
   captcha_enabled: false,
   allow_registration: true,
 });
 
 export async function loadPublicConfig() {
   try {
-    const config = await get<{ site_name?: string; captcha_enabled: boolean; allow_registration: boolean }>("/v2/auth/config");
+    const config = await get<{
+      site_name?: string;
+      site_icon?: string | null;
+      captcha_enabled: boolean;
+      allow_registration: boolean;
+    }>("/v2/auth/config");
     publicConfig.site_name = config.site_name || publicConfig.site_name;
+    publicConfig.site_icon = config.site_icon || "";
+    applyBranding();
     publicConfig.captcha_enabled = config.captcha_enabled;
     publicConfig.allow_registration = config.allow_registration;
   } catch {
@@ -61,6 +69,19 @@ export const session = reactive({
   user: null as CurrentUser | null,
   currentGroup: null as GroupRef | null,
 });
+
+/// Reflect the platform branding in the document (title + favicon).
+export function applyBranding() {
+  if (publicConfig.site_name) document.title = publicConfig.site_name;
+  if (!publicConfig.site_icon) return;
+  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  link.href = `${publicConfig.site_icon}?v=${Date.now()}`;
+}
 
 export function isSignedIn(): boolean {
   return !!session.token;

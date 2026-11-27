@@ -11,6 +11,9 @@ use crate::error::Result;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub site_name: String,
+    /// Storage key of the uploaded site icon (served at `/v2/site/icon`).
+    #[serde(default)]
+    pub site_icon: Option<String>,
     pub allow_registration: bool,
     pub captcha_enabled: bool,
     pub password_min_length: i64,
@@ -20,6 +23,7 @@ impl Settings {
     pub fn from_config(config: &Config) -> Self {
         Self {
             site_name: "Dustlight Auth".to_string(),
+            site_icon: None,
             allow_registration: config.rules.allow_registration,
             captcha_enabled: config.captcha.enabled,
             password_min_length: 8,
@@ -43,6 +47,9 @@ impl Settings {
                     if let Some(v) = value.as_str() {
                         settings.site_name = v.to_string();
                     }
+                }
+                "site_icon" => {
+                    settings.site_icon = value.as_str().map(|v| v.to_string());
                 }
                 "allow_registration" => {
                     if let Some(v) = value.as_bool() {

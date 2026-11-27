@@ -50,7 +50,7 @@ pub async fn get_avatar(
         .avatar_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
     Ok(image_response(
-        storage::load(&state.cfg.storage.root, &key)?,
+        storage::load(&state.cfg.storage, &key).await?,
         &key,
     ))
 }
@@ -72,7 +72,7 @@ pub async fn put_avatar(
     check_size(&state, &body)?;
     let (_, ext) = storage::detect_image(&body)
         .ok_or_else(|| ApiError::input_invalid("only PNG, JPEG or WebP images are accepted"))?;
-    let key = storage::save(&state.cfg.storage.root, "avatars", uid, ext, &body)?;
+    let key = storage::save(&state.cfg.storage, "avatars", uid, ext, &body).await?;
     sqlx::query("UPDATE users SET avatar_key = $2 WHERE id = $1")
         .bind(uid)
         .bind(&key)
@@ -98,7 +98,7 @@ pub async fn delete_avatar(
         .await?
         .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
     if let Some(key) = user.avatar_key {
-        storage::remove(&state.cfg.storage.root, &key);
+        storage::remove(&state.cfg.storage, &key).await;
     }
     sqlx::query("UPDATE users SET avatar_key = NULL WHERE id = $1")
         .bind(uid)
@@ -116,7 +116,7 @@ pub async fn get_logo(State(state): State<SharedState>, Path(aid): Path<i64>) ->
         .logo_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
     Ok(image_response(
-        storage::load(&state.cfg.storage.root, &key)?,
+        storage::load(&state.cfg.storage, &key).await?,
         &key,
     ))
 }
@@ -132,7 +132,7 @@ pub async fn put_logo(
     check_size(&state, &body)?;
     let (_, ext) = storage::detect_image(&body)
         .ok_or_else(|| ApiError::input_invalid("only PNG, JPEG or WebP images are accepted"))?;
-    let key = storage::save(&state.cfg.storage.root, "logos", aid, ext, &body)?;
+    let key = storage::save(&state.cfg.storage, "logos", aid, ext, &body).await?;
     sqlx::query("UPDATE apps SET logo_key = $2 WHERE id = $1")
         .bind(aid)
         .bind(&key)

@@ -142,21 +142,40 @@ pub struct OidcConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StorageConfig {
-    /// Directory holding uploaded files (avatars, logos).
+    /// `local` (files on disk) or `s3` (any S3 compatible object storage: COS/OSS/S3/MinIO).
+    pub mode: String,
+    /// Directory holding uploaded files when `mode = local`.
     pub root: String,
     /// Signed/public base URL for uploaded files; empty = served by this server.
     pub public_url: String,
     pub max_size: usize,
+    pub s3: S3Config,
 }
 
 impl Default for StorageConfig {
     fn default() -> Self {
         Self {
+            mode: "local".into(),
             root: "./data".into(),
             public_url: String::new(),
             max_size: 8 * 1024 * 1024,
+            s3: S3Config::default(),
         }
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct S3Config {
+    /// e.g. `https://cos.ap-guangzhou.myqcloud.com` or `http://minio:9000`
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+    pub prefix: String,
+    /// `true` = `{endpoint}/{bucket}/{key}`, `false` = `https://{bucket}.{host}/{key}`
+    pub force_path_style: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -196,7 +215,8 @@ pub struct MailConfig {
     pub smtp_port: u16,
     pub smtp_username: String,
     pub smtp_password: String,
-    pub starttls: bool,
+    /// `starttls` (587), `tls` (implicit TLS, 465) or `none` (plain, testing only).
+    pub smtp_security: String,
 }
 
 impl Default for MailConfig {
@@ -208,7 +228,7 @@ impl Default for MailConfig {
             smtp_port: 587,
             smtp_username: String::new(),
             smtp_password: String::new(),
-            starttls: true,
+            smtp_security: "starttls".into(),
         }
     }
 }
@@ -350,6 +370,48 @@ impl Config {
         }
         if let Some(v) = env("STORAGE_ROOT") {
             self.storage.root = v;
+        }
+        if let Some(v) = env("AUTH_STORAGE_MODE") {
+            self.storage.mode = v;
+        }
+        if let Some(v) = env("AUTH_S3_ENDPOINT") {
+            self.storage.s3.endpoint = v;
+        }
+        if let Some(v) = env("AUTH_S3_REGION") {
+            self.storage.s3.region = v;
+        }
+        if let Some(v) = env("AUTH_S3_BUCKET") {
+            self.storage.s3.bucket = v;
+        }
+        if let Some(v) = env("AUTH_S3_ACCESS_KEY") {
+            self.storage.s3.access_key = v;
+        }
+        if let Some(v) = env("AUTH_S3_SECRET_KEY") {
+            self.storage.s3.secret_key = v;
+        }
+        if let Some(v) = env("AUTH_S3_PREFIX") {
+            self.storage.s3.prefix = v;
+        }
+        if let Some(v) = env("AUTH_S3_PATH_STYLE") {
+            self.storage.s3.force_path_style = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_SMTP_HOST") {
+            self.mail.smtp_host = v;
+        }
+        if let Some(v) = env("AUTH_SMTP_PORT").and_then(|v| v.parse().ok()) {
+            self.mail.smtp_port = v;
+        }
+        if let Some(v) = env("AUTH_SMTP_USER") {
+            self.mail.smtp_username = v;
+        }
+        if let Some(v) = env("AUTH_SMTP_PASSWORD") {
+            self.mail.smtp_password = v;
+        }
+        if let Some(v) = env("AUTH_SMTP_SECURITY") {
+            self.mail.smtp_security = v;
+        }
+        if let Some(v) = env("AUTH_MAIL_FROM") {
+            self.mail.from = v;
         }
         if let Some(v) = env("RUST_LOG") {
             self.log.level = v;

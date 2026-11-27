@@ -140,9 +140,10 @@ pub fn router(state: SharedState) -> Router {
             get(crate::oauth::authorize_get).post(crate::oauth::authorize_post),
         )
         .route("/oauth/token", post(crate::oauth::token_endpoint))
+        .route("/oauth/logout", get(crate::oauth::end_session))
         .route("/oauth/revoke", post(crate::oauth::revoke))
         .route("/oauth/introspect", post(crate::oauth::introspect))
-        .route("/userinfo", get(crate::oauth::userinfo))
+        .route("/userinfo", get(crate::oauth::userinfo).post(crate::oauth::userinfo))
         .route("/jwks", get(crate::oauth::jwks))
         .route(
             "/.well-known/openid-configuration",
@@ -215,6 +216,11 @@ pub fn router(state: SharedState) -> Router {
             patch(admin::set_user_status).delete(admin::delete_user),
         )
         .route("/v2/admin/groups", get(admin::list_groups))
+        .route("/v2/site/icon", get(settings::get_site_icon))
+        .route(
+            "/v2/admin/site-icon",
+            put(settings::put_site_icon).delete(settings::delete_site_icon),
+        )
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route(
             "/v2/admin/settings",
