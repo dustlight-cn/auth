@@ -1,6 +1,8 @@
 //! Current user endpoints (`/v2/me`).
 
 use axum::Json;
+
+use crate::api::AppJson;
 use axum::extract::{Path, State};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -44,7 +46,7 @@ pub async fn get_me(State(state): State<SharedState>, principal: Principal) -> R
 pub async fn patch_me(
     State(state): State<SharedState>,
     principal: Principal,
-    Json(req): Json<PatchMeRequest>,
+    AppJson(req): AppJson<PatchMeRequest>,
 ) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     if let Some(display_name) = req.display_name.as_deref() {
@@ -76,7 +78,7 @@ pub async fn patch_me(
 pub async fn change_password(
     State(state): State<SharedState>,
     principal: Principal,
-    Json(req): Json<ChangePasswordRequest>,
+    AppJson(req): AppJson<ChangePasswordRequest>,
 ) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     if !authn::verify_password(&req.old_password, &user.password_hash) {

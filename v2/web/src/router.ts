@@ -1,0 +1,35 @@
+import { createRouter, createWebHistory } from "vue-router";
+import { isSignedIn } from "./auth";
+import MainLayout from "./layouts/MainLayout.vue";
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/login", name: "login", component: () => import("./pages/Login.vue") },
+    { path: "/register", name: "register", component: () => import("./pages/Register.vue") },
+    {
+      path: "/",
+      component: MainLayout,
+      children: [
+        { path: "", name: "home", component: () => import("./pages/Home.vue") },
+        { path: "apps", name: "apps", component: () => import("./pages/Apps.vue") },
+        { path: "members", name: "members", component: () => import("./pages/Members.vue") },
+        { path: "settings", name: "settings", component: () => import("./pages/GroupSettings.vue") },
+        { path: "grants", name: "grants", component: () => import("./pages/MyGrants.vue") },
+        { path: "account", name: "account", component: () => import("./pages/MyAccount.vue") },
+      ],
+    },
+    { path: "/:pathMatch(.*)*", redirect: "/" },
+  ],
+});
+
+router.beforeEach((to) => {
+  const publicPages = ["login", "register"];
+  if (!publicPages.includes(String(to.name)) && !isSignedIn()) {
+    return { name: "login", query: { redirect: to.fullPath } };
+  }
+  if (publicPages.includes(String(to.name)) && isSignedIn()) {
+    return { name: "home" };
+  }
+  return true;
+});

@@ -1,0 +1,121 @@
+import { reactive } from "vue";
+import { get, post, setToken, onUnauthorized } from "./api";
+
+export interface GroupRef {
+  gid: string;
+  slug: string;
+  name: string;
+  role: "owner" | "member";
+}
+
+export interface CurrentUser {
+  uid: string;
+  username: string;
+  display_name: string;
+  avatar?: string | null;
+  is_platform_admin: boolean;
+  groups?: GroupRef[];
+}
+
+export interface LoginResponse {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+  session_id: string;
+  user: CurrentUser;
+}
+
+const STORAGE_TOKEN = "auth.v2.token";
+const STORAGE_USER = "auth.v2.user";
+const STORAGE_GROUP = "auth.v2.group";
+
+export const session = reactive({
+  token: null as string | null,
+  user: null as CurrentUser | null,
+  currentGroup: null as GroupRef | null,
+});
+
+export function isSignedIn(): boolean {
+  return !!session.token;
+}
+
+export function currentRole(): "owner" | "member" | null {
+  return session.currentGroup?.role ?? null;
+}
+
+export function isOwner(): boolean {
+  return currentRole() === "owner" || session.user?.is_platform_admin === true;
+}
+
+export function restoreSession() {
+  const storedToken = localStorage.getItem(STORAGE_TOKEN);
+  const storedUser = localStorage.getItem(STORAGE_USER);
+  if (storedToken && storedUser) {
+    session.token = storedToken;
+    session.user = JSON.parse(storedUser) as CurrentUser;
+    setToken(storedToken);
+    const storedGroup = localStorage.getItem(STORAGE_GROUP);
+    if (storedGroup) {
+      session.currentGroup = JSON.parse(storedGroup) as GroupRef;
+    } else if (session.user?.groups?.length) {
+      selectGroup(session.user.groups[0]);
+    }
+    onUnauthorized(() => signOut());
+  }
+}
+
+export function selectGroup(group: GroupRef | null) {
+  session.currentGroup = group;
+  if (group) localStorage.setItem(STORAGE_GROUP, JSON.stringify(group));
+  else localStorage.removeItem(STORAGE_GROUP);
+}
+
+export function setSession(login: LoginResponse) {
+  session.token = login.access_token;
+  session.user = login.user;
+  setToken(login.access_token);
+  localStorage.setItem(STORAGE_TOKEN, login.access_token);
+  localStorage.setItem(STORAGE_USER, JSON.stringify(login.user));
+  if (login.user.groups?.length) {
+    const existing = session.currentGroup;
+    const match = existing ? login.user.groups.find((g) => g.gid === existing.gid) : undefined;
+    selectGroup(match ?? login.user.groups[0]);
+  }
+}
+
+export function signOut() {
+  session.token = null;
+  session.user = null;
+  session.currentGroup = null;
+  setToken(null);
+  localStorage.removeItem(STORAGE_TOKEN);
+  localStorage.removeItem(STORAGE_USER);
+  localStorage.removeItem(STORAGE_GROUP);
+}
+
+export async function login(loginName: string, password: string) {
+  const response = await post<LoginResponse>("/v2/auth/login", { login: loginName, password });
+  setSession(response);
+  return response;
+}
+
+export async function refreshMe() {
+  const me = await get<CurrentUser>("/v2/me");
+  session.user = me;
+  localStorage.setItem(STORAGE_USER, JSON.stringify(me));
+  if (me.groups?.length) {
+    const current = session.currentGroup;
+    const match = current ? me.groups.find((g) => g.gid === current.gid) : undefined;
+    selectGroup(match ?? me.groups[0]);
+  }
+  return me;
+}
+
+export async function logout() {
+  try {
+    await post("/v2/auth/logout");
+  } catch {
+    // ignore network errors while logging out
+  }
+  signOut();
+}

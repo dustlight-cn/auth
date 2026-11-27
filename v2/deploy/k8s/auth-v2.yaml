@@ -1,0 +1,99 @@
+# v2 dev deployment: server binary from the workspace PVC + nginx serving v2/web/dist.
+# Production uses the GitLab CI images instead (see /.gitlab-ci.yml).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: auth-web-nginx, namespace: agent}
+data:
+  default.conf: |
+    server {
+      listen 80;
+      server_name _;
+      root /src/dist;
+      index index.html;
+      location /v2/ {
+        proxy_pass http://auth-server-v2.agent.svc.cluster.local:80;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        client_max_body_size 32m;
+      }
+      location = /.well-known/openid-configuration {
+        proxy_pass http://auth-server-v2.agent.svc.cluster.local:80;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+      }
+      location ~ ^/(oauth/|userinfo$|jwks$) {
+        proxy_pass http://auth-server-v2.agent.svc.cluster.local:80;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+      }
+      location / { try_files $uri $uri/ /index.html; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auth-server-v2, namespace: agent, labels: {app: auth-server-v2}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: auth-server-v2}}
+  template:
+    metadata: {labels: {app: auth-server-v2}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: node-3}
+      containers:
+        - name: server
+          image: rust:1-bookworm
+          command: ["/workspace/target-v2/release/auth-server"]
+          workingDir: /workspace/auth/v2/server
+          env:
+            - {name: DATABASE_URL, value: "postgres://auth:auth@postgres:5432/auth_v2"}
+            - {name: REDIS_URL, value: "redis://redis:6379/1"}
+            - {name: RUST_LOG, value: "info,auth_server=info"}
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /jwks, port: 8080}, initialDelaySeconds: 3}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: "1", memory: 512Mi}}
+          volumeMounts: [{name: workspace, mountPath: /workspace}]
+      volumes:
+        - {name: workspace, persistentVolumeClaim: {claimName: workspace}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: auth-server-v2, namespace: agent}
+spec:
+  selector: {app: auth-server-v2}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auth-web, namespace: agent, labels: {app: auth-web}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: auth-web}}
+  template:
+    metadata: {labels: {app: auth-web}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: node-3}
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          ports: [{containerPort: 80}]
+          readinessProbe: {httpGet: {path: /, port: 80}, initialDelaySeconds: 2}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          volumeMounts:
+            - {name: src, mountPath: /src, readOnly: true, subPath: auth/v2/web}
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - {name: src, persistentVolumeClaim: {claimName: workspace}}
+        - {name: conf, configMap: {name: auth-web-nginx}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: auth-web, namespace: agent}
+spec:
+  type: NodePort
+  selector: {app: auth-web}
+  ports: [{name: http, port: 80, targetPort: 80, nodePort: 30703}]

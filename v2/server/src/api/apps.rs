@@ -1,6 +1,8 @@
 //! Application (OAuth client) endpoints (`/v2/apps` and `/v2/groups/{gid}/apps`).
 
 use axum::Json;
+
+use crate::api::AppJson;
 use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -142,7 +144,7 @@ async fn build_app(
 pub async fn create_personal_app(
     State(state): State<SharedState>,
     principal: Principal,
-    Json(req): Json<CreateAppRequest>,
+    AppJson(req): AppJson<CreateAppRequest>,
 ) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     let value = build_app(&state, &principal, OwnerType::User, user.id, req).await?;
@@ -154,7 +156,7 @@ pub async fn create_group_app(
     State(state): State<SharedState>,
     principal: Principal,
     Path(gid): Path<i64>,
-    Json(req): Json<CreateAppRequest>,
+    AppJson(req): AppJson<CreateAppRequest>,
 ) -> Result<Json<Value>> {
     // both owners and members may create applications for the organization
     authz::require_group_read(&state.db, &principal, gid).await?;
@@ -217,7 +219,7 @@ pub async fn update_app(
     State(state): State<SharedState>,
     principal: Principal,
     Path(aid): Path<i64>,
-    Json(req): Json<UpdateAppRequest>,
+    AppJson(req): AppJson<UpdateAppRequest>,
 ) -> Result<Json<Value>> {
     let (app, _) = authz::require_app_manage(&state.db, &principal, aid).await?;
     if let Some(name) = req.name.as_deref() {

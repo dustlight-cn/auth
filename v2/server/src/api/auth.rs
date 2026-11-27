@@ -2,6 +2,8 @@
 //! uses the built-in public client `console` (seeded by the migrations).
 
 use axum::Json;
+
+use crate::api::AppJson;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use serde::Deserialize;
@@ -47,7 +49,7 @@ fn check_pattern(pattern: &str, value: &str, error: i32) -> Result<()> {
 }
 
 /// `POST /v2/auth/register`
-pub async fn register(State(state): State<SharedState>, Json(req): Json<RegisterRequest>) -> Result<Json<Value>> {
+pub async fn register(State(state): State<SharedState>, AppJson(req): AppJson<RegisterRequest>) -> Result<Json<Value>> {
     if !state.cfg.rules.allow_registration {
         return Err(ApiError::access_denied("Self registration is disabled"));
     }
@@ -90,7 +92,7 @@ pub async fn register(State(state): State<SharedState>, Json(req): Json<Register
 pub async fn login(
     State(state): State<SharedState>,
     headers: HeaderMap,
-    Json(req): Json<LoginRequest>,
+    AppJson(req): AppJson<LoginRequest>,
 ) -> Result<Json<Value>> {
     let user = repo::user_by_login(&state.db, req.login.trim())
         .await?

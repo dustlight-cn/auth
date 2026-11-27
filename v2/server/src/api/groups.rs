@@ -1,6 +1,8 @@
 //! Organization endpoints (`/v2/groups`).
 
 use axum::Json;
+
+use crate::api::AppJson;
 use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -30,6 +32,11 @@ pub struct UpdateGroupRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct AddMemberRequest {
+    /// Member to add: either `username` or `uid` must be provided.
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub uid: Option<i64>,
     #[serde(default)]
     pub role: Option<MemberRole>,
 }
@@ -69,7 +76,7 @@ pub async fn list_groups(State(state): State<SharedState>, principal: Principal)
 pub async fn create_group(
     State(state): State<SharedState>,
     principal: Principal,
-    Json(req): Json<CreateGroupRequest>,
+    AppJson(req): AppJson<CreateGroupRequest>,
 ) -> Result<Json<Value>> {
     let user = principal.require_user()?;
     check_slug(&req.slug)?;
@@ -118,7 +125,7 @@ pub async fn update_group(
     State(state): State<SharedState>,
     principal: Principal,
     Path(gid): Path<i64>,
-    Json(req): Json<UpdateGroupRequest>,
+    AppJson(req): AppJson<UpdateGroupRequest>,
 ) -> Result<Json<Value>> {
     authz::require_group_manage(&state.db, &principal, gid).await?;
     repo::update_group(
@@ -171,9 +178,19 @@ pub async fn add_member(
     State(state): State<SharedState>,
     principal: Principal,
     Path((gid, uid)): Path<(i64, i64)>,
-    Json(req): Json<AddMemberRequest>,
+    AppJson(req): AppJson<AddMemberRequest>,
 ) -> Result<Json<Value>> {
     authz::require_group_manage(&state.db, &principal, gid).await?;
+    let uid = if let Some(uid) = req.uid {
+        uid
+    } else if let Some(username) = req.username.as_deref().filter(|u| !u.trim().is_empty()) {
+        repo::user_by_username(&state.db, username.trim())
+            .await?
+            .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?
+            .id
+    } else {
+        return Err(ApiError::input_invalid("username or uid is required"));
+    };
     if repo::user_by_id(&state.db, uid).await?.is_none() {
         return Err(ApiError::new(code::USER_NOT_FOUND));
     }

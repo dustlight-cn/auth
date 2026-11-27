@@ -141,10 +141,19 @@ GET    /v2/audit-logs?group_id=&action=
 - OIDC：discovery、jwks、id_token（`sub`=用户 ID、`aud`=client、包含 `sid`/`gid`/profile/email 声明）、userinfo；
 - 授权记录：`oauth_grants` 落库，`/v2/me/grants` 查看/撤销。
 
+已完成（前端 + 部署）：
+
+- `v2/web`：Vue 3 + Vite 6 + Quasar 2 + vue-router + 自建轻量 i18n（中文/英文），12 个源文件约 1,500 行；
+  - 页面：登录、注册、组织概览、应用（创建/编辑/轮换密钥/授权用户）、成员、组织设置、我的授权、我的账号（资料/密码/会话）；
+  - 顶栏：组织切换器 + 语言切换 + 头像菜单；视觉沿用 v1 的 Material 风格与蓝色主色；
+  - `npm run build` 约 3 秒，产物 868K（v1 的 webpack 构建是分钟级）；
+- 部署：`auth-server-v2` + `auth-web`（nginx，NodePort 30703），`v2/deploy/k8s/auth-v2.yaml`；
+- CDP 实测：登录 → 概览 → 应用 → 成员 → 我的授权 → 我的账号，全部 200，零控制台异常；UI 创建应用成功并只显示一次密钥。
+
 下一步：
 
-1. v2 REST 的错误信封（目前 JSON 反序列化失败返回 axum 的 422，需要转成 `{code,message,details}`）；
-2. 头像 / Logo 上传（storage 已预留配置）；
-3. `v2/web`：Vue3 + Vite + Quasar2 骨架与页面迁移；
-4. 部署：镜像方式（GitLab registry）+ k8s Deployment（`auth-server` / `auth-web`）；
-5. 平台管理端点（全局用户列表、封禁、审计查询）。
+1. 头像 / Logo 上传（storage 配置已预留）；
+2. 平台管理端点（全局用户列表、封禁、审计查询）；
+3. 镜像化部署：GitLab CI 构建 `server` / `web` 镜像，Deployment 改为引用 registry 镜像（现在是 PVC + nginx 挂载）；
+4. v1 → v2 数据迁移脚本（users/clients/roles → users/apps/group_members）与迁移文档；
+5. 前端细节：错误码文案、空状态、移动端导航、密钥/回调地址的校验提示。

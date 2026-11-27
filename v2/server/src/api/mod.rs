@@ -17,6 +17,34 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use crate::error::{ApiError, Result, code};
 use crate::state::SharedState;
 
+/// `Json` extractor that reports failures with the project error envelope instead of axum's
+/// default 422 payload.
+pub struct AppJson<T>(pub T);
+
+impl<T, S> FromRequest<S> for AppJson<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        use axum::extract::rejection::JsonRejection;
+        match axum::Json::<T>::from_request(req, state).await {
+            Ok(axum::Json(value)) => Ok(AppJson(value)),
+            Err(rejection) => {
+                let message = match rejection {
+                    JsonRejection::JsonDataError(err) => err.body_text(),
+                    JsonRejection::JsonSyntaxError(err) => err.body_text(),
+                    JsonRejection::MissingJsonContentType(_) => "Content-Type must be application/json".to_string(),
+                    other => other.body_text(),
+                };
+                Err(ApiError::details(code::INPUT_INVALID, message))
+            }
+        }
+    }
+}
+
 /// Query string + `application/x-www-form-urlencoded` body, merged.
 pub struct Params(pub BTreeMap<String, String>);
 
