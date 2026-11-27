@@ -129,3 +129,22 @@ GET    /v2/audit-logs?group_id=&action=
 - 组织是否需要「邀请链接 + 待接受」流程（v2.0 先做「按用户名/邮箱直接加人 + 通知」）；
 - 是否为组织支持自定义角色（v2.1 评估，表结构预留扩展位）；
 - 大客户的独立 issuer 方案（独立部署 or per-group path）。
+## 7. 实施进度
+
+已完成（v2 后端核心，集群内实测 40/40 通过）：
+
+- `v2/server`：axum + sqlx(PostgreSQL) + Redis，`cargo build --release` 通过；
+- 认证：注册 / 登录（会话行 + 令牌）/ 登出 / `/v2/me` / 改密；
+- 组织：创建、查询、修改、删除（有应用时拒绝）、成员增删改（保留至少一个 owner）、成员权限校验；
+- 应用：个人 / 组织应用创建（密钥仅创建时返回一次）、列表、详情、修改、删除、密钥轮换、授权用户列表；
+- OAuth 2.1：授权码 + 强制 PKCE(S256)、同意页（Cookie 会话）、二次授权自动通过、refresh 轮换、撤销、自省；
+- OIDC：discovery、jwks、id_token（`sub`=用户 ID、`aud`=client、包含 `sid`/`gid`/profile/email 声明）、userinfo；
+- 授权记录：`oauth_grants` 落库，`/v2/me/grants` 查看/撤销。
+
+下一步：
+
+1. v2 REST 的错误信封（目前 JSON 反序列化失败返回 axum 的 422，需要转成 `{code,message,details}`）；
+2. 头像 / Logo 上传（storage 已预留配置）；
+3. `v2/web`：Vue3 + Vite + Quasar2 骨架与页面迁移；
+4. 部署：镜像方式（GitLab registry）+ k8s Deployment（`auth-server` / `auth-web`）；
+5. 平台管理端点（全局用户列表、封禁、审计查询）。

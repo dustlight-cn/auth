@@ -1,0 +1,198 @@
+//! Current user endpoints (`/v2/me`).
+
+use axum::Json;
+use axum::extract::{Path, State};
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::authn::{self, Principal};
+use crate::error::{ApiError, Result, code};
+use crate::models::{GroupRef, Grant};
+use crate::repo;
+use crate::state::SharedState;
+
+#[derive(Debug, Deserialize)]
+pub struct PatchMeRequest {
+    pub display_name: Option<String>,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ChangePasswordRequest {
+    pub old_password: String,
+    pub new_password: String,
+}
+
+/// `GET /v2/me`
+pub async fn get_me(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let groups = repo::groups_for_user(&state.db, user.id)
+        .await?
+        .into_iter()
+        .map(|(group, role)| GroupRef {
+            gid: Some(group.id),
+            slug: group.slug,
+            name: group.name,
+            role,
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(serde_json::to_value(user.to_user(Some(groups), principal.is_platform_admin))?))
+}
+
+/// `PATCH /v2/me`
+pub async fn patch_me(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Json(req): Json<PatchMeRequest>,
+) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    if let Some(display_name) = req.display_name.as_deref() {
+        if display_name.trim().is_empty() || display_name.chars().count() > 64 {
+            return Err(ApiError::input_invalid("display_name must be 1..64 characters"));
+        }
+    }
+    if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
+        let re = regex::Regex::new(&state.cfg.rules.email)
+            .map_err(|e| ApiError::internal(format!("bad email pattern: {e}")))?;
+        if !re.is_match(email) {
+            return Err(ApiError::new(code::EMAIL_INVALID));
+        }
+    }
+    repo::update_user_profile(
+        &state.db,
+        user.id,
+        req.display_name.as_deref(),
+        req.email.as_deref().filter(|e| !e.trim().is_empty()),
+    )
+    .await?;
+    let updated = repo::user_by_id(&state.db, user.id)
+        .await?
+        .ok_or_else(|| ApiError::new(code::USER_NOT_FOUND))?;
+    Ok(Json(serde_json::to_value(updated.to_user(None, principal.is_platform_admin))?))
+}
+
+/// `PUT /v2/me/password`
+pub async fn change_password(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    if !authn::verify_password(&req.old_password, &user.password_hash) {
+        return Err(ApiError::new(code::PASSWORD_INVALID));
+    }
+    if req.old_password == req.new_password {
+        return Err(ApiError::details(code::UPDATE_PASSWORD_FAIL_ORIGINAL_PASSWORD, "New password must differ"));
+    }
+    let re = regex::Regex::new(&state.cfg.rules.password)
+        .map_err(|e| ApiError::internal(format!("bad password pattern: {e}")))?;
+    if !re.is_match(&req.new_password) {
+        return Err(ApiError::new(code::PASSWORD_INVALID));
+    }
+    let hash = authn::hash_password(&req.new_password)?;
+    repo::update_user_password(&state.db, user.id, &hash).await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        Some(user.id),
+        "user.password_changed",
+        Some("user"),
+        Some(user.id),
+        None,
+        None,
+    )
+    .await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// `GET /v2/me/groups`
+pub async fn my_groups(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let groups = repo::groups_for_user(&state.db, user.id).await?;
+    let items: Vec<Value> = groups
+        .into_iter()
+        .map(|(group, role)| serde_json::to_value(group.to_group(Some(role))).unwrap_or(Value::Null))
+        .collect();
+    Ok(Json(json!({ "items": items })))
+}
+
+/// `GET /v2/me/grants`
+pub async fn my_grants(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let rows = repo::grants_for_user(&state.db, user.id).await?;
+    let mut items: Vec<Grant> = Vec::new();
+    for row in rows.iter() {
+        if let Some(grant) = repo::grant_to_model(&state.db, row).await? {
+            items.push(grant);
+        }
+    }
+    Ok(Json(serde_json::to_value(items)?))
+}
+
+/// `DELETE /v2/me/grants/{grant_id}`
+pub async fn revoke_grant(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(grant_id): Path<i64>,
+) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let rows = repo::grants_for_user(&state.db, user.id).await?;
+    if !rows.iter().any(|row| row.id == grant_id) {
+        return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
+    }
+    repo::revoke_grant(&state.db, grant_id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Debug, serde::Serialize)]
+struct SessionInfo {
+    sid: String,
+    client_id: String,
+    ip: Option<String>,
+    user_agent: Option<String>,
+    created_at: DateTime<Utc>,
+    last_seen_at: DateTime<Utc>,
+    current: bool,
+}
+
+/// `GET /v2/me/sessions`
+pub async fn my_sessions(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let rows: Vec<(uuid::Uuid, String, Option<String>, Option<String>, DateTime<Utc>, DateTime<Utc>)> =
+        sqlx::query_as(
+            "SELECT id, client_id, ip::text, user_agent, created_at, last_seen_at FROM sessions \
+             WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_seen_at DESC",
+        )
+        .bind(user.id)
+        .fetch_all(&state.db)
+        .await?;
+    let current = principal.token.session_id.clone();
+    let items: Vec<SessionInfo> = rows
+        .into_iter()
+        .map(|(id, client_id, ip, user_agent, created_at, last_seen_at)| SessionInfo {
+            sid: id.to_string(),
+            current: current.as_deref() == Some(&id.to_string()),
+            client_id,
+            ip,
+            user_agent,
+            created_at,
+            last_seen_at,
+        })
+        .collect();
+    Ok(Json(serde_json::to_value(items)?))
+}
+
+/// `DELETE /v2/me/sessions/{sid}`
+pub async fn revoke_session(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(sid): Path<String>,
+) -> Result<Json<Value>> {
+    let user = principal.require_user()?;
+    let uuid = uuid::Uuid::parse_str(&sid).map_err(|_| ApiError::input_invalid("invalid session id"))?;
+    if !repo::revoke_session(&state.db, uuid, user.id).await? {
+        return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
+    }
+    Ok(Json(json!({ "ok": true })))
+}

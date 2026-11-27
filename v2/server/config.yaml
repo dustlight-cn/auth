@@ -1,0 +1,47 @@
+# Auth v2 configuration. Environment overrides: DATABASE_URL, REDIS_URL, SERVER_HOST,
+# SERVER_PORT, AUTH_PUBLIC_URL, OIDC_ISSUER, JWT_SIGNING_KEY, JWT_VERIFIER_KEY, STORAGE_ROOT, RUST_LOG.
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  # external base URL; empty = derived from the request (X-Forwarded-* aware)
+  public_url: ""
+
+database:
+  url: "postgres://auth:auth@postgres:5432/auth_v2"
+  max_connections: 8
+  min_connections: 2
+  migrate: true
+
+redis:
+  # v2 uses a separate database index so v1 tokens never leak into v2
+  url: "redis://redis:6379/1"
+
+jwt:
+  # empty = built-in development key (a warning is printed at start-up)
+  signing_key: ""
+  verifier_key: ""
+
+oidc:
+  issuer: ""
+
+storage:
+  root: "./data"
+  public_url: ""
+  max_size: 8388608
+
+token:
+  access_ttl: 900            # 15 minutes
+  refresh_ttl: 2592000       # 30 days
+  code_ttl: 300
+  authorize_ttl: 900
+  rotate_refresh: true
+
+rules:
+  username: "^[a-zA-Z][-_a-zA-Z0-9]{2,31}$"
+  email: "^\\S+@\\S+$"
+  password: "^.{8,72}$"
+  allow_registration: true
+
+log:
+  level: "info"

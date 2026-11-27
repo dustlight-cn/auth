@@ -1,0 +1,191 @@
+//! Registration, login and logout. Every token belongs to an application; the web console
+//! uses the built-in public client `console` (seeded by the migrations).
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::authn::{self, Principal};
+use crate::error::{ApiError, Result, code};
+use crate::models::{GroupRef, USER_ACTIVE};
+use crate::oauth;
+use crate::repo::{self, AppRow};
+use crate::state::SharedState;
+
+pub const CONSOLE_CLIENT_ID: &str = "console";
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    pub email: Option<String>,
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    /// Username or email.
+    pub login: String,
+    pub password: String,
+}
+
+pub async fn console_app(state: &SharedState) -> Result<AppRow> {
+    repo::app_by_client_id(&state.db, CONSOLE_CLIENT_ID)
+        .await?
+        .ok_or_else(|| ApiError::internal("console client is missing (run the migrations)"))
+}
+
+fn check_pattern(pattern: &str, value: &str, error: i32) -> Result<()> {
+    let re = regex::Regex::new(pattern).map_err(|e| ApiError::internal(format!("bad pattern: {e}")))?;
+    if re.is_match(value) {
+        Ok(())
+    } else {
+        Err(ApiError::new(error))
+    }
+}
+
+/// `POST /v2/auth/register`
+pub async fn register(State(state): State<SharedState>, Json(req): Json<RegisterRequest>) -> Result<Json<Value>> {
+    if !state.cfg.rules.allow_registration {
+        return Err(ApiError::access_denied("Self registration is disabled"));
+    }
+    check_pattern(&state.cfg.rules.username, &req.username, code::USERNAME_INVALID)?;
+    check_pattern(&state.cfg.rules.password, &req.password, code::PASSWORD_INVALID)?;
+    if let Some(email) = req.email.as_deref().filter(|e| !e.trim().is_empty()) {
+        check_pattern(&state.cfg.rules.email, email, code::EMAIL_INVALID)?;
+    }
+    let id = state.ids.next_long();
+    let hash = authn::hash_password(&req.password)?;
+    let display_name = req
+        .display_name
+        .clone()
+        .filter(|d| !d.trim().is_empty())
+        .unwrap_or_else(|| req.username.clone());
+    let user = repo::insert_user(
+        &state.db,
+        id,
+        &req.username,
+        req.email.as_deref().filter(|e| !e.trim().is_empty()),
+        &hash,
+        &display_name,
+    )
+    .await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        Some(user.id),
+        "user.register",
+        Some("user"),
+        Some(user.id),
+        None,
+        None,
+    )
+    .await;
+    Ok(Json(json!({ "user": user.to_user(None, false) })))
+}
+
+/// `POST /v2/auth/login`
+pub async fn login(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Json(req): Json<LoginRequest>,
+) -> Result<Json<Value>> {
+    let user = repo::user_by_login(&state.db, req.login.trim())
+        .await?
+        .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "Invalid username or password"))?;
+    if !authn::verify_password(&req.password, &user.password_hash) {
+        let _ = repo::audit(
+            &state.db,
+            state.ids.next_long(),
+            Some(user.id),
+            "user.login_failed",
+            Some("user"),
+            Some(user.id),
+            None,
+            None,
+        )
+        .await;
+        return Err(ApiError::details(code::UNAUTHORIZED, "Invalid username or password"));
+    }
+    if user.status != USER_ACTIVE {
+        return Err(ApiError::details(code::UNAUTHORIZED, "This account is disabled"));
+    }
+    let app = console_app(&state).await?;
+    let session_id = uuid::Uuid::new_v4();
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(|v| v.trim().to_string());
+    let user_agent = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok());
+    let _ = repo::insert_session(
+        &state.db,
+        session_id,
+        user.id,
+        &app.client_id,
+        ip.as_deref(),
+        user_agent,
+    )
+    .await?;
+
+    let scope = vec!["openid".to_string(), "profile".to_string(), "email".to_string()];
+    let record = oauth::issue_tokens(
+        &state,
+        &app,
+        Some(user.id),
+        scope,
+        Some(session_id.to_string()),
+        None,
+    )
+    .await?;
+    let is_admin = repo::is_platform_admin(&state.db, user.id).await?;
+    let groups = repo::groups_for_user(&state.db, user.id)
+        .await?
+        .into_iter()
+        .map(|(group, role)| GroupRef {
+            gid: Some(group.id),
+            slug: group.slug,
+            name: group.name,
+            role,
+        })
+        .collect::<Vec<_>>();
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        Some(user.id),
+        "user.login",
+        Some("user"),
+        Some(user.id),
+        None,
+        None,
+    )
+    .await;
+
+    Ok(Json(json!({
+        "access_token": record.access_token,
+        "token_type": "Bearer",
+        "expires_in": record.expires_in(),
+        "refresh_token": record.refresh_token,
+        "scope": record.scope.join(" "),
+        "session_id": session_id.to_string(),
+        "user": user.to_user(Some(groups), is_admin),
+    })))
+}
+
+/// `POST /v2/auth/logout`
+pub async fn logout(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    if let Some(session_id) = principal.token.session_id.as_ref() {
+        if let Ok(uuid) = uuid::Uuid::parse_str(session_id) {
+            let _ = repo::revoke_session(&state.db, uuid, principal.user_id().unwrap_or_default()).await;
+        }
+    }
+    if let Some(refresh) = principal.token.refresh_token.as_ref() {
+        let _ = state.store.remove_refresh(refresh).await;
+    }
+    let _ = state.store.remove_access(&principal.token.access_token).await;
+    Ok(Json(json!({ "ok": true })))
+}

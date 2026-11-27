@@ -7,3 +7,12 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO platform_admins (user_id) VALUES (0)
 ON CONFLICT DO NOTHING;
+
+-- First-party public client used by the web console (login issues tokens for it).
+-- It has no redirect URIs because the console talks to /v2/* with a bearer token;
+-- third-party apps must register their own client.
+INSERT INTO apps (id, client_id, client_secret_hash, owner_type, owner_id, name, description,
+                  redirect_uris, grant_types, scopes, is_public, created_by)
+VALUES (1, 'console', NULL, 0, 0, 'console', 'First-party web console client',
+        '{}', '{authorization_code,refresh_token}', '{openid,profile,email,phone}', true, 0)
+ON CONFLICT DO NOTHING;

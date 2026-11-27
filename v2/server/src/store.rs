@@ -1,0 +1,118 @@
+//! Redis storage: access/refresh tokens, authorization codes and pending authorizations.
+
+use redis::aio::ConnectionManager;
+use redis::AsyncCommands;
+
+use crate::error::Result;
+use crate::models::{PendingAuthorization, StoredCode, TokenRecord};
+
+pub async fn connect(url: &str) -> std::result::Result<ConnectionManager, redis::RedisError> {
+    redis::Client::open(url)?.get_connection_manager().await
+}
+
+#[derive(Clone)]
+pub struct Store {
+    conn: ConnectionManager,
+}
+
+impl Store {
+    pub fn new(conn: ConnectionManager) -> Self {
+        Self { conn }
+    }
+
+    fn client(&self) -> ConnectionManager {
+        self.conn.clone()
+    }
+
+    async fn set_json(&self, key: String, value: &impl serde::Serialize, ttl_ms: i64) -> Result<()> {
+        let mut conn = self.client();
+        let payload = serde_json::to_string(value)?;
+        if ttl_ms > 0 {
+            redis::cmd("SET")
+                .arg(key)
+                .arg(payload)
+                .arg("PX")
+                .arg(ttl_ms)
+                .query_async::<()>(&mut conn)
+                .await?;
+        } else {
+            redis::cmd("SET")
+                .arg(key)
+                .arg(payload)
+                .query_async::<()>(&mut conn)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn get_json<T: serde::de::DeserializeOwned>(&self, key: String) -> Result<Option<T>> {
+        let mut conn = self.client();
+        let raw: Option<String> = conn.get(key).await?;
+        Ok(raw.and_then(|raw| serde_json::from_str(&raw).ok()))
+    }
+
+    async fn del(&self, key: String) -> Result<()> {
+        let mut conn = self.client();
+        let _: i64 = redis::cmd("DEL").arg(key).query_async(&mut conn).await?;
+        Ok(())
+    }
+
+    pub async fn store_access(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
+        self.set_json(format!("v2:access:{}", record.access_token), record, ttl_ms).await
+    }
+
+    pub async fn store_refresh(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
+        let Some(refresh) = record.refresh_token.as_ref() else {
+            return Ok(());
+        };
+        self.set_json(format!("v2:refresh:{refresh}"), record, ttl_ms).await
+    }
+
+    pub async fn read_access(&self, token: &str) -> Result<Option<TokenRecord>> {
+        self.get_json(format!("v2:access:{token}")).await
+    }
+
+    pub async fn read_refresh(&self, token: &str) -> Result<Option<TokenRecord>> {
+        self.get_json(format!("v2:refresh:{token}")).await
+    }
+
+    pub async fn remove_access(&self, token: &str) -> Result<()> {
+        self.del(format!("v2:access:{token}")).await
+    }
+
+    pub async fn remove_refresh(&self, token: &str) -> Result<()> {
+        self.del(format!("v2:refresh:{token}")).await
+    }
+
+    pub async fn store_code(&self, code: &str, stored: &StoredCode, ttl_ms: i64) -> Result<()> {
+        self.set_json(format!("v2:code:{code}"), stored, ttl_ms).await
+    }
+
+    /// Codes are single use: read and delete atomically.
+    pub async fn take_code(&self, code: &str) -> Result<Option<StoredCode>> {
+        let mut conn = self.client();
+        let raw: Option<String> = redis::cmd("GETDEL")
+            .arg(format!("v2:code:{code}"))
+            .query_async(&mut conn)
+            .await
+            .unwrap_or(None);
+        Ok(raw.and_then(|raw| serde_json::from_str(&raw).ok()))
+    }
+
+    pub async fn store_pending(
+        &self,
+        sid: &str,
+        pending: &PendingAuthorization,
+        ttl_ms: i64,
+    ) -> Result<()> {
+        self.set_json(format!("v2:authz:{sid}"), pending, ttl_ms).await
+    }
+
+    pub async fn get_pending(&self, sid: &str) -> Result<Option<PendingAuthorization>> {
+        self.get_json(format!("v2:authz:{sid}")).await
+    }
+
+    pub async fn del_pending(&self, sid: &str) -> Result<()> {
+        self.del(format!("v2:authz:{sid}")).await
+    }
+}

@@ -1,0 +1,153 @@
+//! HTTP layer.
+
+pub mod apps;
+pub mod auth;
+pub mod groups;
+pub mod me;
+
+use std::collections::BTreeMap;
+
+use axum::Router;
+use axum::extract::{FromRequest, Request};
+use axum::http::header;
+use axum::response::IntoResponse;
+use axum::routing::{delete, get, patch, post, put};
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+use crate::error::{ApiError, Result, code};
+use crate::state::SharedState;
+
+/// Query string + `application/x-www-form-urlencoded` body, merged.
+pub struct Params(pub BTreeMap<String, String>);
+
+impl Params {
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(|v| v.as_str())
+    }
+
+    pub fn required(&self, key: &str) -> Result<String> {
+        self.get(key)
+            .filter(|v| !v.is_empty())
+            .map(|v| v.to_string())
+            .ok_or_else(|| ApiError::details(code::INPUT_INVALID, format!("Missing parameter: {key}")))
+    }
+
+    pub fn bool(&self, key: &str) -> bool {
+        matches!(self.get(key), Some("true") | Some("1") | Some("yes"))
+    }
+}
+
+impl FromRequest<SharedState> for Params {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, _state: &SharedState) -> Result<Self, Self::Rejection> {
+        let (parts, body) = req.into_parts();
+        let mut map = BTreeMap::new();
+        if let Some(query) = parts.uri.query() {
+            for (k, v) in url::form_urlencoded::parse(query.as_bytes()) {
+                map.insert(k.into_owned(), v.into_owned());
+            }
+        }
+        let content_type = parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if content_type.starts_with("application/x-www-form-urlencoded") {
+            let bytes = axum::body::to_bytes(body, 1024 * 1024)
+                .await
+                .map_err(|e| ApiError::input_invalid(format!("Cannot read body: {e}")))?;
+            for (k, v) in url::form_urlencoded::parse(&bytes) {
+                map.insert(k.into_owned(), v.into_owned());
+            }
+        }
+        Ok(Params(map))
+    }
+}
+
+async fn not_found() -> impl IntoResponse {
+    ApiError::not_found()
+}
+
+pub fn router(state: SharedState) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::mirror_request())
+        .allow_credentials(true)
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PATCH,
+            axum::http::Method::PUT,
+            axum::http::Method::DELETE,
+            axum::http::Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            header::ORIGIN,
+            header::COOKIE,
+            header::CACHE_CONTROL,
+            axum::http::HeaderName::from_static("x-requested-with"),
+            axum::http::HeaderName::from_static("x-forwarded-proto"),
+            axum::http::HeaderName::from_static("x-forwarded-host"),
+        ])
+        .expose_headers([header::LOCATION, header::SET_COOKIE, header::CONTENT_TYPE]);
+
+    Router::new()
+        // ------------------------------------------------------------ oauth / oidc
+        .route(
+            "/oauth/authorize",
+            get(crate::oauth::authorize_get).post(crate::oauth::authorize_post),
+        )
+        .route("/oauth/token", post(crate::oauth::token_endpoint))
+        .route("/oauth/revoke", post(crate::oauth::revoke))
+        .route("/oauth/introspect", post(crate::oauth::introspect))
+        .route("/userinfo", get(crate::oauth::userinfo))
+        .route("/jwks", get(crate::oauth::jwks))
+        .route(
+            "/.well-known/openid-configuration",
+            get(crate::oauth::discovery),
+        )
+        // ------------------------------------------------------------ auth
+        .route("/v2/auth/register", post(auth::register))
+        .route("/v2/auth/login", post(auth::login))
+        .route("/v2/auth/logout", post(auth::logout))
+        // ------------------------------------------------------------ me
+        .route("/v2/me", get(me::get_me).patch(me::patch_me))
+        .route("/v2/me/password", put(me::change_password))
+        .route("/v2/me/groups", get(me::my_groups))
+        .route("/v2/me/grants", get(me::my_grants))
+        .route("/v2/me/grants/{grant_id}", delete(me::revoke_grant))
+        .route("/v2/me/sessions", get(me::my_sessions))
+        .route("/v2/me/sessions/{sid}", delete(me::revoke_session))
+        // ------------------------------------------------------------ groups
+        .route("/v2/groups", get(groups::list_groups).post(groups::create_group))
+        .route(
+            "/v2/groups/{gid}",
+            get(groups::get_group)
+                .patch(groups::update_group)
+                .delete(groups::delete_group),
+        )
+        .route("/v2/groups/{gid}/members", get(groups::list_members))
+        .route(
+            "/v2/groups/{gid}/members/{uid}",
+            put(groups::add_member).delete(groups::remove_member),
+        )
+        .route(
+            "/v2/groups/{gid}/apps",
+            get(apps::list_group_apps).post(apps::create_group_app),
+        )
+        // ------------------------------------------------------------ apps
+        .route("/v2/apps", get(apps::list_my_apps).post(apps::create_personal_app))
+        .route(
+            "/v2/apps/{aid}",
+            get(apps::get_app).patch(apps::update_app).delete(apps::delete_app),
+        )
+        .route("/v2/apps/{aid}/secret", put(apps::rotate_secret))
+        .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))
+        .fallback(not_found)
+        .layer(cors)
+        .with_state(state)
+}
