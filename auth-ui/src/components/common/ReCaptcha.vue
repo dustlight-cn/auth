@@ -25,6 +25,11 @@ export default {
     }
   },
   computed: {
+    // Sentinel sent to the API when captcha is disabled; the server ignores it while
+    // `auth.captcha.enabled=false`, and the pages' notVerify guards stop looping.
+    disabledToken() {
+      return "no-captcha";
+    },
     sitekey() {
       // Without a site key (e.g. captcha disabled on the server) the widget is not rendered
       // and an empty token is emitted, so the API keeps working in offline/private networks.
@@ -34,7 +39,7 @@ export default {
   methods: {
     reload() {
       if (!this.sitekey) {
-        this.$emit('input', "");
+        this.$emit('input', this.disabledToken);
         return;
       }
       this.$emit('input', null);
@@ -42,8 +47,8 @@ export default {
     },
     execute(callback) {
       if (!this.sitekey) {
-        this.$emit('input', "");
-        callback("");
+        this.$emit('input', this.disabledToken);
+        callback(this.disabledToken);
         return;
       }
       this.callback = (callback);
@@ -68,18 +73,8 @@ export default {
     this.$on("execute", this.execute);
     this.$on("reload", this.reload);
     if (!this.sitekey)
-      this.$emit('input', "");
+      this.$emit('input', this.disabledToken);
   },
-  meta: {
-    // JS标记
-    script: {
-      recaptcha: {
-        src: 'https://www.recaptcha.net/recaptcha/api.js?onload=vueRecaptchaApiLoaded&render=explicit',
-        'async': '',
-        'defer': ''
-      }
-    }
-  }
 }
 </script>
 

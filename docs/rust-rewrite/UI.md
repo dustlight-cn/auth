@@ -62,14 +62,39 @@ open http://<node-ip>:30702
 
 集群里当前的地址：`http://192.168.199.99:30702`（node-2/node-3 同端口）。
 
-## 4. 已知限制
+## 4. 浏览器级验证（CDP）
+
+`rust/tests/ui_cdp.mjs` 用真实浏览器（headless Edge/Chrome + DevTools Protocol）登录并走完主要页面，
+用来兜住「构建产物里 API 地址/验证码配置不对」这类只有浏览器才能发现的问题：
+
+```bash
+# 1. 起一个带调试端口的浏览器（独立 profile，不影响日常浏览器）
+msedge --headless=new --remote-debugging-port=9222 --user-data-dir=%TEMP%\auth-cdp about:blank
+
+# 2. 跑测试（默认 root/123456，截图输出到 cdp-shots/）
+node rust/tests/ui_cdp.mjs http://192.168.199.99:30702 root 123456 cdp-shots
+```
+
+检查项：登录页不加载 reCAPTCHA、登录后 `localStorage.token` 存在、四个主页面正常渲染、
+页面 API 无 5xx、无非预期控制台错误（头像/Logo 的 404 属于正常回退，已忽略）。
+
+### 踩过的两个构建坑（务必注意）
+
+1. **`build.env` 会被 Quasar 自动 `JSON.stringify`**：`quasar.conf.js` 里要传**原始字符串**
+   （`API_HOST: process.env.API_HOST || ''`），再手动 stringify 会得到字面量 `""`，
+   于是 `recaptchaKey` 变成两个引号字符、`basePath` 变成 `""`，登录请求直接发不出去。
+2. **`ReCaptcha.vue` 的 `meta.script` 会无条件注入 Google 脚本**：即使没有 site key 也会加载
+   `recaptcha.net` 并创建空 key 的隐藏 iframe。已删除该 `meta` 块，改为由 `vue-recaptcha`
+   在真正渲染组件时自行加载；无 key 时组件不渲染、直接发出 `no-captcha` 哨兵值。
+
+## 5. 已知限制
 
 1. 仓库缺少 `package-lock.json`，`npm install` 会解析到较新的 minor 版本（当前 quasar 1.22.10）。
 2. `@quasar/app` 2.x + webpack 4 已停止维护，Node 18+ 需要 `--openssl-legacy-provider`，不建议。
 3. Vue 2 已 EOL（npm 会告警），但没有安全问题阻断当前使用。
 4. 前端只做了 HTTP 级联调（`tests/api_compat.py` 覆盖了 UI 会发的全部请求），未做浏览器端自动化。
 
-## 5. 后续现代化计划（第二版，按需）
+## 6. 后续现代化计划（第二版，按需）
 
 用户已确认：前端可以按需重构，**功能不能丢、风格不要变化太大**。计划如下：
 

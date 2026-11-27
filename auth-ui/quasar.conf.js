@@ -52,7 +52,12 @@ module.exports = configure(function (/* ctx */) {
     build: {
       vueRouterMode: 'history', // available values: 'hash', 'history'
       env: {
-        mode: process.env.mode
+        mode: process.env.mode,
+        // Quasar JSON.stringify()s every build.env value by itself: pass raw strings.
+        // Empty API_HOST means "same origin" (the API is reverse-proxied next to the UI).
+        // Empty RECAPTCHA_KEY disables the widget (server side captcha must be off too).
+        API_HOST: process.env.API_HOST || '',
+        RECAPTCHA_KEY: process.env.RECAPTCHA_KEY || ''
       },
       // transpile: false,
 
