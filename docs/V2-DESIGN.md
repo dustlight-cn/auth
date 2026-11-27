@@ -168,6 +168,13 @@ GET    /v2/audit-logs?group_id=&action=
 - 上传文件持久化：新增 `auth-data` PVC + initContainer 修正 uid 10001 权限，
   **删 Pod 后头像仍可访问（实测 200）**。
 
+### API 文档（已完成）
+
+- `v2/server/openapi.json` 由 `openapi_gen.py` 生成（36 个路径、41 个 schema，覆盖 auth/me/groups/apps/files/admin/oauth/oidc）；
+- 服务端 `GET /v2/openapi.json` 直接返回该文件（编译期 `include_str!`，无运行时依赖）；
+- 前端 `/docs` 页面拉取 spec，按 tag 分组、支持搜索、展开可看参数/请求/响应示例与 curl；
+- 另见 `docs/V2-PARITY.md`：v1 ↔ v2 逐项对照（✅ 对齐 / 🔁 有意调整 / ⏳ 待补 / ❌ 不做）。
+
 下一步：
 
 1. 图形验证码（v1 有，v2 尚未做，可先保留 `CAPTCHA_ENABLED=false`）；

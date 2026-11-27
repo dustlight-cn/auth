@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod apps;
 pub mod auth;
+pub mod docs;
 pub mod files;
 pub mod groups;
 pub mod me;
@@ -194,6 +195,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/v2/admin/groups", get(admin::list_groups))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))
+        .route("/v2/openapi.json", get(docs::openapi))
         .fallback(not_found)
         .layer(cors)
         .with_state(state)

@@ -55,6 +55,8 @@
               <q-item clickable v-close-popup to="/admin/audit"><q-item-section avatar><q-icon name="receipt_long" /></q-item-section><q-item-section>{{ t("nav.adminAudit") }}</q-item-section></q-item>
             </template>
             <q-separator />
+            <q-item clickable v-close-popup to="/docs"><q-item-section avatar><q-icon name="menu_book" /></q-item-section><q-item-section>{{ t("nav.docs") }}</q-item-section></q-item>
+            <q-separator />
             <q-item clickable v-close-popup @click="signOutAndGo"><q-item-section avatar><q-icon name="logout" /></q-item-section><q-item-section>{{ t("app.signOut") }}</q-item-section></q-item>
           </q-list>
         </q-btn-dropdown>

@@ -19,6 +19,7 @@ export const router = createRouter({
         { path: "settings", name: "settings", component: () => import("./pages/GroupSettings.vue") },
         { path: "grants", name: "grants", component: () => import("./pages/MyGrants.vue") },
         { path: "account", name: "account", component: () => import("./pages/MyAccount.vue") },
+        { path: "docs", name: "docs", component: () => import("./pages/Docs.vue") },
         { path: "admin/users", name: "admin-users", component: () => import("./pages/AdminUsers.vue") },
         { path: "admin/audit", name: "admin-audit", component: () => import("./pages/AdminAudit.vue") },
       ],
