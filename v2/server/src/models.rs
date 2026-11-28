@@ -230,6 +230,9 @@ pub struct TokenRecord {
     pub grant_id: Option<i64>,
     /// Group that owns the app (used for the `gid` claim), if any.
     pub group_id: Option<i64>,
+    /// When the user authenticated (seconds since epoch).
+    #[serde(default)]
+    pub auth_time: i64,
     pub scope: Vec<String>,
 }
 

@@ -1,8 +1,8 @@
 <template>
-  <div>
+  <AppPage>
     <div class="g-hero">
       <div class="g-hero__avatar g-hero__avatar--button" @click="fileInput?.click()">
-        <img v-if="avatarUrl" :src="avatarUrl" />
+        <img v-if="avatarUrl" :src="avatarUrl" alt="" />
         <span v-else>{{ initial }}</span>
         <div class="g-hero__camera"><q-icon name="photo_camera" size="15px" /></div>
       </div>
@@ -13,104 +13,79 @@
           {{ t(session.user.email_verified ? "account.verified" : "account.unverified") }}
         </span>
       </div>
-      <div class="g-hero__actions">
-        <button class="btn btn--secondary" @click="goSecurity">{{ t("profile.manage") }}</button>
+      <div class="cluster">
+        <button class="btn btn--secondary" @click="router.push('/security')">{{ t("profile.manage") }}</button>
         <button v-if="avatarUrl" class="btn btn--ghost" @click="removeAvatar">{{ t("account.remove") }}</button>
       </div>
-      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onAvatar" />
+      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onAvatar" />
     </div>
 
-    <div class="g-card">
-      <div class="g-card__head">
-        <div class="g-card__title">{{ t("profile.basic") }}</div>
-        <div class="g-card__desc">{{ t("profile.basicDesc") }}</div>
-      </div>
-      <div class="g-card__body">
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="badge" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("account.displayName") }}</div>
-            <div class="g-row__value">{{ session.user?.display_name }}</div>
-          </div>
-          <div class="g-row__side"><button class="btn btn--text" @click="editOpen = true">{{ t("common.edit") }}</button></div>
-        </div>
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="alternate_email" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("register.username") }}</div>
-            <div class="g-row__value">{{ session.user?.username }}</div>
-          </div>
-        </div>
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="mail" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("account.email") }}</div>
-            <div class="g-row__value">{{ session.user?.email || t("profile.notSet") }}</div>
-          </div>
-          <div class="g-row__side">
-            <button class="btn btn--text" @click="editOpen = true">{{ t("common.edit") }}</button>
-          </div>
-        </div>
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="fingerprint" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("profile.uid") }}</div>
-            <div class="g-row__value" style="font-family: ui-monospace, monospace">{{ session.user?.uid }}</div>
-          </div>
-        </div>
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="admin_panel_settings" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("profile.role") }}</div>
-            <div class="g-row__value">{{ session.user?.is_platform_admin ? t("profile.platformAdmin") : t("profile.regularUser") }}</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SectionCard :title="t('profile.basic')" :description="t('profile.basicDesc')">
+      <InfoRow icon="badge" :label="t('account.displayName')" :value="session.user?.display_name">
+        <template #action>
+          <button class="btn btn--text" @click="openEdit">{{ t("common.edit") }}</button>
+        </template>
+      </InfoRow>
+      <InfoRow icon="alternate_email" :label="t('register.username')" :value="session.user?.username" />
+      <InfoRow icon="mail" :label="t('account.email')" :value="session.user?.email || t('profile.notSet')">
+        <template #action>
+          <button class="btn btn--text" @click="openEdit">{{ t("common.edit") }}</button>
+        </template>
+      </InfoRow>
+      <InfoRow icon="fingerprint" :label="t('profile.uid')" :value="session.user?.uid" />
+      <InfoRow
+        icon="admin_panel_settings"
+        :label="t('profile.role')"
+        :value="session.user?.is_platform_admin ? t('profile.platformAdmin') : t('profile.regularUser')"
+      />
+    </SectionCard>
 
-    <div class="g-card">
-      <div class="g-card__head">
-        <div class="g-card__title">{{ t("profile.organizations") }}</div>
-        <div class="g-card__desc">{{ t("profile.organizationsDesc") }}</div>
-      </div>
-      <div class="g-card__body">
-        <div v-if="!groups.length" class="g-row">
-          <div class="g-row__icon"><q-icon name="workspaces" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ t("home.noGroups") }}</div>
-            <div class="g-row__value">{{ t("home.noGroupsHint") }}</div>
-          </div>
-        </div>
-        <div v-for="group in groups" :key="group.gid" class="g-row g-row--link" @click="goOrg(group)">
-          <div class="g-row__icon" style="color: var(--blue)"><q-icon name="workspaces" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ group.name }}</div>
-            <div class="g-row__value">{{ group.slug }} · {{ roleLabel(group.role) }}</div>
-          </div>
-          <div class="g-row__side"><q-icon name="chevron_right" size="20px" /></div>
-        </div>
-        <div class="g-row g-row--link" @click="router.push('/organizations')">
-          <div class="g-row__icon"><q-icon name="add" size="20px" /></div>
-          <div class="g-row__main"><div class="g-row__label">{{ t("org.manage") }}</div></div>
-          <div class="g-row__side"><q-icon name="chevron_right" size="20px" /></div>
-        </div>
-      </div>
-    </div>
+    <SectionCard :title="t('profile.organizations')" :description="t('profile.organizationsDesc')">
+      <EmptyState v-if="!groups.length" icon="workspaces" :title="t('home.noGroups')" :text="t('home.noGroupsHint')">
+        <template #action>
+          <button class="btn btn--primary" @click="router.push('/organizations')">{{ t("org.create") }}</button>
+        </template>
+      </EmptyState>
+      <template v-else>
+        <InfoRow
+          v-for="group in groups"
+          :key="group.gid"
+          clickable
+          icon="workspaces"
+          :label="group.name"
+          :value="`${group.slug} · ${roleLabel(group.role)}`"
+          @click="goOrg(group)"
+        />
+        <InfoRow clickable icon="add" :label="t('org.manage')" @click="router.push('/organizations')" />
+      </template>
+    </SectionCard>
 
     <q-dialog v-model="editOpen">
-      <q-card style="width: 440px; max-width: 94vw">
-        <div class="g-card__head"><div class="g-card__title">{{ t("profile.editTitle") }}</div><div class="g-card__desc">{{ t("profile.editDesc") }}</div></div>
-        <q-card-section class="q-gutter-md" style="padding: 16px 24px">
-          <div class="field"><div class="field__label">{{ t("account.displayName") }}</div><input v-model="form.display_name" class="input" /></div>
-          <div class="field"><div class="field__label">{{ t("account.email") }}</div><input v-model="form.email" class="input" placeholder="you@example.com" /><div class="field__hint">{{ t("profile.emailHint") }}</div></div>
-        </q-card-section>
-        <q-card-actions style="padding: 8px 24px 20px" align="right">
+      <q-card class="dialog">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("profile.editTitle") }}</div>
+            <div class="card__desc">{{ t("profile.editDesc") }}</div>
+          </div>
+        </div>
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("account.displayName") }}</label>
+            <input v-model="form.display_name" class="input" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("account.email") }}</label>
+            <input v-model="form.email" class="input" placeholder="you@example.com" />
+            <span class="field__hint">{{ t("profile.emailHint") }}</span>
+          </div>
+        </div>
+        <div class="card__foot">
           <button class="btn btn--ghost" @click="editOpen = false">{{ t("common.cancel") }}</button>
           <button class="btn btn--primary" :disabled="busy" @click="saveProfile">{{ t("common.save") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
-  </div>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
@@ -120,6 +95,10 @@ import { Notify } from "quasar";
 import { del, patch, upload } from "../api";
 import { refreshMe, selectGroup, session, type GroupRef } from "../auth";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import InfoRow from "../components/InfoRow.vue";
+import EmptyState from "../components/EmptyState.vue";
 
 const router = useRouter();
 const editOpen = ref(false);
@@ -136,13 +115,15 @@ function roleLabel(role?: string) {
   return role === "owner" ? t("home.roleOwner") : t("home.roleMember");
 }
 
-function goSecurity() {
-  router.push("/security");
-}
-
 function goOrg(group: GroupRef) {
   selectGroup(group);
   router.push(`/organizations/${group.gid}/apps`);
+}
+
+function openEdit() {
+  form.display_name = session.user?.display_name ?? "";
+  form.email = session.user?.email ?? "";
+  editOpen.value = true;
 }
 
 onMounted(() => {
@@ -179,10 +160,7 @@ async function removeAvatar() {
 async function saveProfile() {
   busy.value = true;
   try {
-    await patch("/v2/me", {
-      display_name: form.display_name.trim(),
-      email: form.email.trim() || null,
-    });
+    await patch("/v2/me", { display_name: form.display_name.trim(), email: form.email.trim() || null });
     await refreshMe();
     editOpen.value = false;
     Notify.create({ type: "positive", message: t("msg.saved") });

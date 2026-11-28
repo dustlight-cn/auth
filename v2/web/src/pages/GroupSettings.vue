@@ -1,40 +1,47 @@
 <template>
-  <div>
+  <AppPage>
     <OrgHeader :gid="gid" tab="settings" />
 
-    <div v-if="canManage" class="card q-mb-lg" style="max-width: 720px">
-      <div class="card__head"><div><div class="card__title">{{ t("settings.general") }}</div><div class="card__desc">{{ t("settings.generalHint") }}</div></div></div>
-      <div class="card__body field__grid">
-        <div class="field"><div class="field__label">{{ t("group.name") }}</div><input v-model="form.name" class="input" /></div>
-        <div class="field"><div class="field__label">{{ t("group.description") }}</div><input v-model="form.description" class="input" /></div>
-        <q-toggle v-model="form.is_public" :label="t('settings.public')" dense />
-      </div>
-      <div class="card__foot"><button class="btn btn--primary" :disabled="busy" @click="save">{{ t("common.save") }}</button></div>
-    </div>
-    <div v-else class="notice notice--info" style="max-width: 720px">{{ t("settings.onlyOwner") }}</div>
+    <div v-if="!canManage" class="notice notice--info">{{ t("settings.onlyOwner") }}</div>
 
-    <div v-if="canManage" class="card card--danger" style="max-width: 720px">
-      <div class="card__head"><div><div class="card__title">{{ t("settings.danger") }}</div><div class="card__desc">{{ t("settings.dangerHint") }}</div></div></div>
-      <div class="card__body row items-center" style="gap: 16px">
-        <div style="flex: 1">
-          <div class="row__title">{{ t("settings.deleteGroup") }}</div>
-          <div class="row__meta">{{ t("settings.deleteHint") }}</div>
+    <SectionCard v-if="canManage" :title="t('settings.general')" :description="t('settings.generalHint')">
+      <div class="field__grid">
+        <div class="field">
+          <label class="field__label">{{ t("group.name") }}</label>
+          <input v-model="form.name" class="input" />
         </div>
-        <button class="btn btn--danger" @click="removeGroup">{{ t("common.delete") }}</button>
+        <div class="field">
+          <label class="field__label">{{ t("group.description") }}</label>
+          <input v-model="form.description" class="input" />
+        </div>
       </div>
-    </div>
-  </div>
+      <q-toggle v-model="form.is_public" :label="t('settings.public')" dense />
+      <template #footer>
+        <button class="btn btn--primary" :disabled="busy" @click="save">{{ t("common.save") }}</button>
+      </template>
+    </SectionCard>
+
+    <SectionCard v-if="canManage" danger :title="t('settings.danger')" :description="t('settings.dangerHint')">
+      <InfoRow icon="delete_forever" :label="t('settings.deleteGroup')" :value="t('settings.deleteHint')">
+        <template #action>
+          <button class="btn btn--danger" @click="removeGroup">{{ t("common.delete") }}</button>
+        </template>
+      </InfoRow>
+    </SectionCard>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { Dialog, Notify } from "quasar";
 import { del, get, patch } from "../api";
-import { useRoute } from "vue-router";
 import { refreshMe, selectGroup, session } from "../auth";
-import OrgHeader from "../components/OrgHeader.vue";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import InfoRow from "../components/InfoRow.vue";
+import OrgHeader from "../components/OrgHeader.vue";
 
 interface GroupDetail {
   name: string;
@@ -42,15 +49,15 @@ interface GroupDetail {
   is_public: boolean;
 }
 
-const router = useRouter();
 const route = useRoute();
+const router = useRouter();
 const gid = computed(() => String(route.params.gid));
 const busy = ref(false);
 const form = reactive({ name: "", description: "", is_public: false });
 const canManage = computed(() => session.currentGroup?.role === "owner" || session.user?.is_platform_admin === true);
 
 onMounted(async () => {
-  const group = session.user?.groups?.find((g) => g.gid === gid.value);
+  const group = session.user?.groups?.find((item) => item.gid === gid.value);
   if (group && session.currentGroup?.gid !== gid.value) selectGroup(group);
   form.name = session.currentGroup?.name ?? "";
   try {
@@ -59,7 +66,7 @@ onMounted(async () => {
     form.description = detail.description ?? "";
     form.is_public = detail.is_public;
   } catch {
-    // keep the values we already have
+    // keep what we have
   }
 });
 

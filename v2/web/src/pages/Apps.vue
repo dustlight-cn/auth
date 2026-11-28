@@ -1,41 +1,47 @@
 <template>
-  <div>
+  <AppPage>
     <OrgHeader v-if="gid" :gid="gid" tab="apps">
       <template #actions>
-        <button class="btn btn--primary" @click="openCreate"><q-icon name="add" size="18px" />{{ t("apps.new") }}</button>
+        <button class="btn btn--primary" @click="openCreate">
+          <q-icon name="add" size="18px" />{{ t("apps.new") }}
+        </button>
       </template>
     </OrgHeader>
-    <div v-else style="padding: 8px 0 24px">
-      <button class="btn btn--ghost" style="height: 28px; padding: 0 4px; margin-left: -4px" @click="router.push('/organizations')">
-        <q-icon name="arrow_back" size="16px" />{{ t("org.backToList") }}
-      </button>
-      <div class="row items-center" style="gap: 12px; margin-top: 10px">
-        <div style="flex: 1">
-          <div style="font-size: 28px; font-weight: 400">{{ t("apps.personalTab") }}</div>
-          <div style="font-size: 14px; color: var(--ink-2); margin-top: 6px">{{ t("apps.personalHint") }}</div>
+    <template v-else>
+      <div class="page-head">
+        <div class="page-head__text">
+          <button class="btn btn--ghost btn--sm" @click="router.push('/organizations')">
+            <q-icon name="arrow_back" size="16px" />{{ t("org.backToList") }}
+          </button>
+          <h1 class="page-title">{{ t("apps.personalTab") }}</h1>
+          <p class="page-subtitle">{{ t("apps.personalHint") }}</p>
         </div>
-        <button class="btn btn--primary" @click="openCreate"><q-icon name="add" size="18px" />{{ t("apps.new") }}</button>
+        <div class="page-head__actions">
+          <button class="btn btn--primary" @click="openCreate">
+            <q-icon name="add" size="18px" />{{ t("apps.new") }}
+          </button>
+        </div>
       </div>
-    </div>
+    </template>
 
-
-    <div class="card">
-      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
-      <div v-else-if="!apps.length" class="empty">
-        <div class="empty__icon"><q-icon name="apps" size="26px" /></div>
-        <div class="empty__title">{{ t("apps.emptyTitle") }}</div>
-        <div class="empty__text">{{ t("apps.emptyText") }}</div>
-        <div class="empty__action"><button class="btn btn--primary" @click="openCreate">{{ t("apps.new") }}</button></div>
-      </div>
+    <SectionCard>
+      <div v-if="loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
+      <EmptyState v-else-if="!apps.length" icon="apps" :title="t('apps.emptyTitle')" :text="t('apps.emptyText')">
+        <template #action>
+          <button class="btn btn--primary" @click="openCreate">{{ t("apps.new") }}</button>
+        </template>
+      </EmptyState>
       <div v-else class="rows">
         <div v-for="app in apps" :key="app.aid" class="row">
           <div class="row__avatar">
-            <img v-if="app.logo" :src="app.logo" />
+            <img v-if="app.logo" :src="app.logo" alt="" />
             <span v-else>{{ app.name.slice(0, 1).toUpperCase() }}</span>
           </div>
           <div class="row__main">
             <div class="row__title">{{ app.name }}</div>
-            <div class="row__meta">{{ app.client_id }} · {{ app.redirect_uris.length }} {{ t("apps.redirects") }} · {{ app.scopes.join(" ") }}</div>
+            <div class="row__meta">
+              {{ app.client_id }} · {{ app.redirect_uris.length }} {{ t("apps.redirects") }} · {{ app.scopes.join(" ") }}
+            </div>
           </div>
           <div class="row__side">
             <span class="chip" :class="app.status === 0 ? 'chip--success' : ''">
@@ -43,93 +49,135 @@
             </span>
             <q-btn flat dense round icon="more_horiz" size="sm">
               <q-menu anchor="bottom right" self="top right">
-                <q-list style="min-width: 190px" class="q-pa-xs">
-                  <q-item clickable @click="openEdit(app)"><q-item-section style="font-size: 13px">{{ t("common.edit") }}</q-item-section></q-item>
-                  <q-item clickable @click="openGrants(app)"><q-item-section style="font-size: 13px">{{ t("apps.grants") }}</q-item-section></q-item>
-                  <q-item v-if="!app.is_public" clickable @click="rotate(app)"><q-item-section style="font-size: 13px">{{ t("apps.rotateSecret") }}</q-item-section></q-item>
+                <q-list class="menu">
+                  <q-item clickable @click="openEdit(app)"><q-item-section>{{ t("common.edit") }}</q-item-section></q-item>
+                  <q-item clickable @click="openGrants(app)"><q-item-section>{{ t("apps.grants") }}</q-item-section></q-item>
+                  <q-item v-if="!app.is_public" clickable @click="rotate(app)"><q-item-section>{{ t("apps.rotateSecret") }}</q-item-section></q-item>
                   <q-separator class="q-my-xs" />
-                  <q-item clickable @click="remove(app)"><q-item-section style="font-size: 13px; color: var(--danger)">{{ t("common.delete") }}</q-item-section></q-item>
+                  <q-item clickable @click="remove(app)"><q-item-section class="text-danger">{{ t("common.delete") }}</q-item-section></q-item>
                 </q-list>
               </q-menu>
             </q-btn>
           </div>
         </div>
       </div>
-    </div>
+    </SectionCard>
 
     <q-dialog v-model="createDialog">
-      <q-card style="width: 480px; max-width: 94vw">
-        <div class="card__head" style="border: 0; padding-bottom: 0">
-          <div><div class="card__title">{{ t("apps.new") }}</div><div class="card__desc">{{ t("apps.newHint") }}</div></div>
+      <q-card class="dialog--wide">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("apps.new") }}</div>
+            <div class="card__desc">{{ t("apps.newHint") }}</div>
+          </div>
         </div>
-        <q-card-section class="q-gutter-md" style="padding: 20px">
-          <div class="field"><div class="field__label">{{ t("common.name") }}</div><input v-model="form.name" class="input" placeholder="My application" /></div>
-          <div class="field"><div class="field__label">{{ t("common.description") }}</div><input v-model="form.description" class="input" /></div>
-          <div class="field"><div class="field__label">{{ t("apps.redirectUris") }}</div><textarea v-model="form.redirects" class="input" style="min-height: 70px" /><div class="field__hint">{{ t("apps.redirectHint") }}</div></div>
-          <div class="field"><div class="field__label">{{ t("apps.scopes") }}</div><input v-model="form.scopes" class="input" /></div>
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("common.name") }}</label>
+            <input v-model="form.name" class="input" placeholder="My application" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("common.description") }}</label>
+            <input v-model="form.description" class="input" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("apps.redirectUris") }}</label>
+            <textarea v-model="form.redirects" class="input" />
+            <span class="field__hint">{{ t("apps.redirectHint") }}</span>
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("apps.scopes") }}</label>
+            <input v-model="form.scopes" class="input" />
+          </div>
           <q-toggle v-model="form.isPublic" :label="t('apps.publicClient')" dense />
-        </q-card-section>
-        <q-card-actions style="padding: 12px 20px 18px" align="right">
-          <button class="btn btn--secondary" @click="createDialog = false">{{ t("common.cancel") }}</button>
+        </div>
+        <div class="card__foot">
+          <button class="btn btn--ghost" @click="createDialog = false">{{ t("common.cancel") }}</button>
           <button class="btn btn--primary" :disabled="busy" @click="create">{{ t("common.create") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
 
     <q-dialog v-model="editDialog">
-      <q-card v-if="editing" style="width: 480px; max-width: 94vw">
-        <div class="card__head" style="border: 0; padding-bottom: 0">
-          <div><div class="card__title">{{ editing.name }}</div><div class="card__desc">{{ t("apps.editHint") }}</div></div>
+      <q-card v-if="editing" class="dialog--wide">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ editing.name }}</div>
+            <div class="card__desc">{{ t("apps.editHint") }}</div>
+          </div>
         </div>
-        <q-card-section class="q-gutter-md" style="padding: 20px">
-          <div class="field"><div class="field__label">{{ t("common.name") }}</div><input v-model="editForm.name" class="input" /></div>
-          <div class="field"><div class="field__label">{{ t("common.description") }}</div><input v-model="editForm.description" class="input" /></div>
-          <div class="field"><div class="field__label">{{ t("apps.redirectUris") }}</div><textarea v-model="editForm.redirects" class="input" style="min-height: 70px" /></div>
-          <div class="field"><div class="field__label">{{ t("apps.scopes") }}</div><input v-model="editForm.scopes" class="input" /></div>
-          <div class="row items-center" style="gap: 12px">
-            <div class="row__avatar" style="width: 44px; height: 44px; flex-basis: 44px">
-              <img v-if="editing.logo" :src="logoUrl" />
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("common.name") }}</label>
+            <input v-model="editForm.name" class="input" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("common.description") }}</label>
+            <input v-model="editForm.description" class="input" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("apps.redirectUris") }}</label>
+            <textarea v-model="editForm.redirects" class="input" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("apps.scopes") }}</label>
+            <input v-model="editForm.scopes" class="input" />
+          </div>
+          <div class="cluster">
+            <div class="row__avatar">
+              <img v-if="editing.logo" :src="logoUrl" alt="" />
               <q-icon v-else name="image" size="18px" />
             </div>
             <button class="btn btn--secondary" @click="logoInput?.click()">{{ t("apps.uploadLogo") }}</button>
-            <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" style="display: none" @change="onLogo" />
-            <div style="flex: 1" />
+            <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onLogo" />
+            <div class="grow" />
             <q-toggle v-model="editForm.enabled" :label="t('apps.active')" dense />
           </div>
-        </q-card-section>
-        <q-card-actions style="padding: 12px 20px 18px" align="right">
-          <button class="btn btn--secondary" @click="editDialog = false">{{ t("common.cancel") }}</button>
+        </div>
+        <div class="card__foot">
+          <button class="btn btn--ghost" @click="editDialog = false">{{ t("common.cancel") }}</button>
           <button class="btn btn--primary" :disabled="busy" @click="save">{{ t("common.save") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
 
     <q-dialog v-model="secretDialog">
-      <q-card style="width: 540px; max-width: 94vw">
-        <div class="card__head" style="border: 0">
-          <div><div class="card__title">{{ t("apps.secretOnce") }}</div><div class="card__desc">{{ t("apps.secretWarning") }}</div></div>
+      <q-card class="dialog--wide">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("apps.secretOnce") }}</div>
+            <div class="card__desc">{{ t("apps.secretWarning") }}</div>
+          </div>
         </div>
-        <q-card-section class="q-gutter-md" style="padding: 0 20px 8px">
-          <div class="field"><div class="field__label">{{ t("apps.clientId") }}</div>
-            <div class="row no-wrap items-center" style="gap: 8px"><input class="input" :value="secret.client_id" readonly /><button class="btn btn--secondary" @click="copy(secret.client_id)"><q-icon name="content_copy" size="15px" /></button></div>
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("apps.clientId") }}</label>
+            <div class="cluster">
+              <input class="input grow" :value="secret.client_id" readonly />
+              <button class="btn btn--secondary" @click="copy(secret.client_id)"><q-icon name="content_copy" size="16px" /></button>
+            </div>
           </div>
-          <div class="field"><div class="field__label">Client Secret</div>
-            <div class="row no-wrap items-center" style="gap: 8px"><input class="input" :value="secret.client_secret" readonly /><button class="btn btn--secondary" @click="copy(secret.client_secret)"><q-icon name="content_copy" size="15px" /></button></div>
+          <div class="field">
+            <label class="field__label">Client Secret</label>
+            <div class="cluster">
+              <input class="input grow" :value="secret.client_secret" readonly />
+              <button class="btn btn--secondary" @click="copy(secret.client_secret)"><q-icon name="content_copy" size="16px" /></button>
+            </div>
           </div>
-        </q-card-section>
-        <q-card-actions style="padding: 12px 20px 18px" align="right">
+        </div>
+        <div class="card__foot">
           <button class="btn btn--primary" @click="secretDialog = false">{{ t("common.confirm") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
 
     <q-dialog v-model="grantsDialog">
-      <q-card style="width: 460px; max-width: 94vw">
-        <div class="card__head" style="border: 0"><div class="card__title">{{ t("apps.grants") }}</div></div>
-        <q-card-section style="padding: 0 4px 8px">
-          <div v-if="!grants.length" class="empty" style="padding: 32px 20px">
-            <div class="empty__text">{{ t("apps.noGrants") }}</div>
-          </div>
+      <q-card class="dialog">
+        <div class="card__head">
+          <div class="grow"><div class="card__title">{{ t("apps.grants") }}</div></div>
+        </div>
+        <div class="card__body">
+          <EmptyState v-if="!grants.length" :title="t('apps.noGrants')" />
           <div v-else class="rows">
             <div v-for="grant in grants" :key="grant.user.uid" class="row">
               <div class="row__avatar">{{ (grant.user.display_name || grant.user.username).slice(0, 1).toUpperCase() }}</div>
@@ -139,10 +187,10 @@
               </div>
             </div>
           </div>
-        </q-card-section>
+        </div>
       </q-card>
     </q-dialog>
-  </div>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
@@ -151,8 +199,11 @@ import { useRoute, useRouter } from "vue-router";
 import { Dialog, Notify, copyToClipboard } from "quasar";
 import { del, get, patch, post, put, upload } from "../api";
 import { selectGroup, session } from "../auth";
-import OrgHeader from "../components/OrgHeader.vue";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import EmptyState from "../components/EmptyState.vue";
+import OrgHeader from "../components/OrgHeader.vue";
 
 interface AppItem {
   aid: string;
@@ -170,7 +221,6 @@ interface AppItem {
 const route = useRoute();
 const router = useRouter();
 const gid = computed(() => (route.params.gid as string) || "");
-const personal = computed(() => !gid.value);
 const apps = ref<AppItem[]>([]);
 const loading = ref(false);
 const busy = ref(false);
@@ -190,12 +240,10 @@ const logoUrl = computed(() => (editing.value?.logo ? `${editing.value.logo}?v=$
 async function load() {
   loading.value = true;
   try {
-    if (personal.value) {
-      apps.value = (await get<{ items: AppItem[] }>("/v2/apps")).items;
-    } else if (gid.value) {
+    if (gid.value) {
       apps.value = (await get<{ items: AppItem[] }>(`/v2/groups/${gid.value}/apps`)).items;
     } else {
-      apps.value = [];
+      apps.value = (await get<{ items: AppItem[] }>("/v2/apps")).items;
     }
   } catch (error) {
     Notify.create({ type: "negative", message: (error as Error).message });
@@ -205,7 +253,7 @@ async function load() {
 }
 
 function lines(value: string): string[] {
-  return value.split("\n").map((v) => v.trim()).filter(Boolean);
+  return value.split("\n").map((item) => item.trim()).filter(Boolean);
 }
 
 function openCreate() {
@@ -228,9 +276,9 @@ async function create() {
       grant_types: ["authorization_code", "refresh_token"],
       is_public: form.isPublic,
     };
-    const created = personal.value
-      ? await post<AppItem & { client_secret?: string }>("/v2/apps", payload)
-      : await post<AppItem & { client_secret?: string }>(`/v2/groups/${gid.value}/apps`, payload);
+    const created = gid.value
+      ? await post<AppItem & { client_secret?: string }>(`/v2/groups/${gid.value}/apps`, payload)
+      : await post<AppItem & { client_secret?: string }>("/v2/apps", payload);
     createDialog.value = false;
     secret.client_id = created.client_id;
     secret.client_secret = created.client_secret ?? "";
@@ -331,7 +379,7 @@ function copy(value: string) {
 
 onMounted(() => {
   if (gid.value) {
-    const group = session.user?.groups?.find((g) => g.gid === gid.value);
+    const group = session.user?.groups?.find((item) => item.gid === gid.value);
     if (group && session.currentGroup?.gid !== gid.value) selectGroup(group);
   }
   load();

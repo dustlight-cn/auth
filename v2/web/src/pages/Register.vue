@@ -2,24 +2,23 @@
   <div class="g-auth">
     <div class="g-auth__card">
       <div class="g-auth__brand">
-        <Logo :size="40" />
-        <div class="g-auth__title">{{ t("register.title") }}</div>
-        <div class="g-auth__sub">{{ t("register.googleSub") }}</div>
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" class="auth-icon" alt="" />
+        <Logo v-else :size="40" />
+        <h1 class="g-auth__title">{{ t("register.title") }}</h1>
+        <p class="g-auth__sub">{{ t("register.googleSub") }}</p>
       </div>
 
       <form class="g-auth__form" @submit.prevent="submit">
-        <input v-model="username" class="input" autocomplete="username" :placeholder="t('register.username')" style="height: 48px" />
-        <input v-model="email" class="input" type="email" :placeholder="t('register.email')" style="height: 48px" />
-        <input v-model="password" class="input" type="password" autocomplete="new-password" :placeholder="t('register.password')" style="height: 48px" />
-        <div v-if="publicConfig.captcha_enabled">
-          <div class="row items-center q-gutter-sm no-wrap">
-            <img :src="captchaSvg" class="captcha-img" :title="t('captcha.refresh')" @click="refreshCaptcha" />
-            <input v-model="captchaCode" class="input" :placeholder="t('captcha.label')" style="height: 48px; flex: 1" />
-          </div>
+        <input v-model="username" class="input auth-input" autocomplete="username" :placeholder="t('register.username')" />
+        <input v-model="email" class="input auth-input" type="email" :placeholder="t('register.email')" />
+        <input v-model="password" class="input auth-input" type="password" autocomplete="new-password" :placeholder="t('register.password')" />
+        <div v-if="publicConfig.captcha_enabled" class="cluster">
+          <img :src="captchaSvg" class="captcha-img" :title="t('captcha.refresh')" alt="" @click="refreshCaptcha" />
+          <input v-model="captchaCode" class="input auth-input grow" :placeholder="t('captcha.label')" />
         </div>
-        <div class="row items-center" style="justify-content: space-between; margin-top: 4px">
-          <router-link to="/login" style="font-size: 14px; font-weight: 500">{{ t("register.signIn") }}</router-link>
-          <button class="btn btn--primary" style="height: 40px; padding: 0 24px" :disabled="busy">
+        <div class="auth-actions">
+          <router-link to="/login">{{ t("register.signIn") }}</router-link>
+          <button class="btn btn--primary" :disabled="busy">
             {{ busy ? t("common.loading") : t("register.submit") }}
           </button>
         </div>

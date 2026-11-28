@@ -1,94 +1,82 @@
 <template>
-  <div>
-    <div style="padding: 8px 0 24px">
-      <div style="font-size: 28px; font-weight: 400; color: var(--ink)">{{ t("security.title") }}</div>
-      <div style="font-size: 14px; color: var(--ink-2); margin-top: 6px">{{ t("security.subtitle") }}</div>
-    </div>
-
-    <div class="g-card">
-      <div class="g-card__head">
-        <div class="g-card__title">{{ t("account.password") }}</div>
-        <div class="g-card__desc">{{ t("account.passwordHint") }}</div>
-      </div>
-      <div class="g-card__body">
-        <div class="two-col">
-          <div class="field"><div class="field__label">{{ t("account.oldPassword") }}</div><input v-model="password.old_password" class="input" type="password" /></div>
-          <div class="field"><div class="field__label">{{ t("account.newPassword") }}</div><input v-model="password.new_password" class="input" type="password" /></div>
+  <AppPage :title="t('security.title')" :subtitle="t('security.subtitle')">
+    <SectionCard :title="t('account.password')" :description="t('account.passwordHint')">
+      <div class="two-col">
+        <div class="field">
+          <label class="field__label">{{ t("account.oldPassword") }}</label>
+          <input v-model="password.old_password" class="input" type="password" autocomplete="current-password" />
+        </div>
+        <div class="field">
+          <label class="field__label">{{ t("account.newPassword") }}</label>
+          <input v-model="password.new_password" class="input" type="password" autocomplete="new-password" />
         </div>
       </div>
-      <div class="g-card__foot"><button class="btn btn--primary" :disabled="busyPassword" @click="savePassword">{{ t("security.changePassword") }}</button></div>
-    </div>
+      <template #footer>
+        <button class="btn btn--primary" :disabled="busyPassword" @click="savePassword">{{ t("security.changePassword") }}</button>
+      </template>
+    </SectionCard>
 
-    <div class="g-card">
-      <div class="g-card__head">
-        <div class="g-card__title">{{ t("account.email") }}</div>
-        <div class="g-card__desc">{{ t("security.emailDesc") }}</div>
-      </div>
-      <div class="g-card__body">
-        <div class="g-row">
-          <div class="g-row__icon"><q-icon name="mail" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">{{ session.user?.email || t("profile.notSet") }}</div>
-            <div class="g-row__value">
-              {{ !session.user?.email ? t("security.emailMissing") : session.user?.email_verified ? t("security.emailVerified") : t("security.emailNotVerified") }}
-            </div>
-          </div>
-          <div class="g-row__side">
-            <span v-if="session.user?.email" class="chip" :class="session.user.email_verified ? 'chip--success' : 'chip--warning'">
-              {{ t(session.user.email_verified ? "account.verified" : "account.unverified") }}
-            </span>
-            <button v-if="session.user?.email && !session.user?.email_verified" class="btn btn--text" @click="startVerify">
-              {{ t("account.verifyEmail") }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SectionCard :title="t('account.email')" :description="t('security.emailDesc')">
+      <InfoRow icon="mail" :label="session.user?.email || t('profile.notSet')" :value="emailState">
+        <template #action>
+          <span v-if="session.user?.email" class="chip" :class="session.user.email_verified ? 'chip--success' : 'chip--warning'">
+            {{ t(session.user.email_verified ? "account.verified" : "account.unverified") }}
+          </span>
+          <button v-if="session.user?.email && !session.user?.email_verified" class="btn btn--text" @click="startVerify">
+            {{ t("account.verifyEmail") }}
+          </button>
+        </template>
+      </InfoRow>
+    </SectionCard>
 
-    <div class="g-card">
-      <div class="g-card__head">
-        <div class="g-card__title">{{ t("account.sessions") }}</div>
-        <div class="g-card__desc">{{ t("account.sessionsHint") }}</div>
-      </div>
-      <div class="g-card__body">
-        <div v-for="item in sessions" :key="item.sid" class="g-row">
-          <div class="g-row__icon"><q-icon name="devices" size="20px" /></div>
-          <div class="g-row__main">
-            <div class="g-row__label">
-              {{ item.client_id }}
-              <span v-if="item.current" class="chip chip--success" style="margin-left: 8px">{{ t("account.current") }}</span>
-            </div>
-            <div class="g-row__value">{{ item.ip || "-" }} · {{ shortAgent(item.user_agent) }}</div>
-          </div>
-          <div class="g-row__side">
-            <button v-if="!item.current" class="btn btn--text" style="color: var(--red)" @click="revokeSession(item)">{{ t("account.revokeSession") }}</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SectionCard :title="t('account.sessions')" :description="t('account.sessionsHint')">
+      <InfoRow
+        v-for="item in sessions"
+        :key="item.sid"
+        icon="devices"
+        :label="item.client_id"
+        :value="`${item.ip || '-'} · ${shortAgent(item.user_agent)}`"
+      >
+        <template #action>
+          <span v-if="item.current" class="chip chip--success">{{ t("account.current") }}</span>
+          <button v-else class="btn btn--text text-danger" @click="revokeSession(item)">{{ t("account.revokeSession") }}</button>
+        </template>
+      </InfoRow>
+    </SectionCard>
 
     <q-dialog v-model="verifyDialog">
-      <q-card style="width: 400px; max-width: 94vw">
-        <div class="g-card__head"><div class="g-card__title">{{ t("account.verifyTitle") }}</div><div class="g-card__desc">{{ pendingEmail }}</div></div>
-        <q-card-section style="padding: 16px 24px" class="q-gutter-md">
-          <div class="field"><div class="field__label">{{ t("account.codeLabel") }}</div><input v-model="verifyCode" class="input" inputmode="numeric" /></div>
-          <div v-if="devCode" class="field__hint">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
-        </q-card-section>
-        <q-card-actions style="padding: 8px 24px 20px" align="right">
+      <q-card class="dialog--sm">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("account.verifyTitle") }}</div>
+            <div class="card__desc">{{ pendingEmail }}</div>
+          </div>
+        </div>
+        <div class="card__body">
+          <div class="field">
+            <label class="field__label">{{ t("account.codeLabel") }}</label>
+            <input v-model="verifyCode" class="input" inputmode="numeric" />
+            <span v-if="devCode" class="field__hint">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></span>
+          </div>
+        </div>
+        <div class="card__foot">
           <button class="btn btn--ghost" @click="verifyDialog = false">{{ t("common.cancel") }}</button>
           <button class="btn btn--primary" :disabled="busyVerify" @click="doVerify">{{ t("account.verify") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
-  </div>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { Notify } from "quasar";
 import { del, get, post, put } from "../api";
 import { refreshMe, session } from "../auth";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import InfoRow from "../components/InfoRow.vue";
 
 interface SessionInfo {
   sid: string;
@@ -106,6 +94,11 @@ const verifyCode = ref("");
 const devCode = ref("");
 const busyVerify = ref(false);
 const pendingEmail = ref("");
+
+const emailState = computed(() => {
+  if (!session.user?.email) return t("security.emailMissing");
+  return session.user.email_verified ? t("security.emailVerified") : t("security.emailNotVerified");
+});
 
 function shortAgent(agent?: string | null): string {
   if (!agent) return "-";

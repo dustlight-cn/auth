@@ -1,62 +1,46 @@
 <template>
-  <div>
-    <div class="page-head">
-      <div class="page-head__main">
-        <div class="page-head__title">{{ t("docs.title") }}</div>
-        <div class="page-head__sub">{{ t("docs.subtitle") }}</div>
+  <AppPage :title="t('docs.title')" :subtitle="t('docs.subtitle')">
+    <template #actions>
+      <div class="search">
+        <q-icon name="search" size="18px" />
+        <input v-model="query" class="search__input" :placeholder="t('docs.search')" />
       </div>
-      <div class="page-head__actions">
-        <div class="search">
-          <q-icon name="search" size="16px" />
-          <input v-model="query" class="search__input" :placeholder="t('docs.search')" />
-        </div>
-        <a class="btn btn--secondary" :href="`/v2/openapi.json`" target="_blank">OpenAPI JSON</a>
-      </div>
-    </div>
+      <a class="btn btn--secondary" href="/v2/openapi.json" target="_blank" rel="noopener">OpenAPI JSON</a>
+    </template>
 
-    <div v-if="loading" class="card q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
+    <div v-if="loading" class="card row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
 
-    <div v-else class="q-gutter-y-lg">
-      <div v-for="tag in filteredTags" :key="tag.name" class="card">
-        <div class="card__head">
-          <div>
-            <div class="card__title">{{ tag.name }}</div>
-            <div class="card__desc">{{ tag.description }}</div>
+    <SectionCard v-for="tag in filteredTags" :key="tag.name" :title="tag.name" :description="tag.description" flush>
+      <q-expansion-item v-for="op in tag.operations" :key="op.key" group dense class="doc-op">
+        <template #header>
+          <div class="cluster doc-row">
+            <span class="method" :class="`method--${op.method}`">{{ op.method.toUpperCase() }}</span>
+            <span class="doc-path">{{ op.path }}</span>
+            <span class="doc-summary ellipsis">{{ op.summary }}</span>
           </div>
-          <div style="flex: 1" />
-          <span class="chip">{{ tag.operations.length }}</span>
+        </template>
+        <div class="doc-body">
+          <div class="doc-label">{{ t("docs.parameters") }}</div>
+          <div v-if="!op.parameters.length" class="row__meta">—</div>
+          <div v-for="p in op.parameters" :key="p.name" class="row__meta"><code>{{ p.name }}</code> ({{ p.in }})</div>
+          <div class="doc-label">{{ t("docs.request") }}</div>
+          <pre class="doc-code">{{ op.request || "—" }}</pre>
+          <div class="doc-label">{{ t("docs.response") }}</div>
+          <pre class="doc-code">{{ op.response || "—" }}</pre>
+          <div class="doc-label">curl</div>
+          <pre class="doc-code">{{ op.curl }}</pre>
         </div>
-        <div>
-          <q-expansion-item v-for="op in tag.operations" :key="op.key" group dense class="doc-op">
-            <template #header>
-              <div class="row items-center no-wrap" style="gap: 10px; width: 100%">
-                <span class="method" :class="`method--${op.method}`">{{ op.method.toUpperCase() }}</span>
-                <span class="doc-path">{{ op.path }}</span>
-                <span class="doc-summary ellipsis">{{ op.summary }}</span>
-              </div>
-            </template>
-            <div style="padding: 4px 20px 18px">
-              <div class="doc-label">{{ t("docs.parameters") }}</div>
-              <div v-if="!op.parameters.length" class="row__meta">—</div>
-              <div v-for="p in op.parameters" :key="p.name" class="row__meta"><code>{{ p.name }}</code> ({{ p.in }})</div>
-              <div class="doc-label">{{ t("docs.request") }}</div>
-              <pre class="doc-code">{{ op.request || "—" }}</pre>
-              <div class="doc-label">{{ t("docs.response") }}</div>
-              <pre class="doc-code">{{ op.response || "—" }}</pre>
-              <div class="doc-label">curl</div>
-              <pre class="doc-code">{{ op.curl }}</pre>
-            </div>
-          </q-expansion-item>
-        </div>
-      </div>
-    </div>
-  </div>
+      </q-expansion-item>
+    </SectionCard>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { Notify } from "quasar";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
 
 interface Operation {
   key: string;
@@ -93,7 +77,7 @@ const tagDescriptions: Record<string, string> = {
 function resolve(schema: any, depth = 0): any {
   if (!schema || depth > 6) return schema;
   if (schema.$ref) return resolve(spec.value?.components?.schemas?.[String(schema.$ref).split("/").pop()!], depth + 1);
-  if (schema.allOf) return { allOf: schema.allOf.map((s: any) => resolve(s, depth + 1)) };
+  if (schema.allOf) return { allOf: schema.allOf.map((item: any) => resolve(item, depth + 1)) };
   if (schema.items) return { type: "array", items: resolve(schema.items, depth + 1) };
   return schema;
 }

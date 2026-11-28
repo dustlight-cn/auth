@@ -2,25 +2,24 @@
   <div class="g-auth">
     <div class="g-auth__card">
       <div class="g-auth__brand">
-        <Logo :size="40" />
-        <div class="g-auth__title">{{ t("forgot.title") }}</div>
-        <div class="g-auth__sub">{{ t("forgot.googleSub") }}</div>
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" class="auth-icon" alt="" />
+        <Logo v-else :size="40" />
+        <h1 class="g-auth__title">{{ t("forgot.title") }}</h1>
+        <p class="g-auth__sub">{{ t("forgot.googleSub") }}</p>
       </div>
 
       <form class="g-auth__form" @submit.prevent="submit">
-        <input v-model="email" class="input" type="email" placeholder="you@example.com" style="height: 48px" />
+        <input v-model="email" class="input auth-input" type="email" placeholder="you@example.com" />
         <div v-if="sent" class="notice notice--success">
           {{ t("forgot.sent") }}
-          <div v-if="devCode" class="field__hint" style="margin-top: 4px">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
+          <div v-if="devCode" class="field__hint">{{ t("forgot.devCode") }}: <b>{{ devCode }}</b></div>
         </div>
-        <div class="row items-center" style="justify-content: space-between; margin-top: 4px">
-          <router-link to="/login" style="font-size: 14px; font-weight: 500">{{ t("forgot.backToLogin") }}</router-link>
-          <button v-if="!sent" class="btn btn--primary" style="height: 40px; padding: 0 24px" :disabled="busy">
+        <div class="auth-actions">
+          <router-link to="/login">{{ t("forgot.backToLogin") }}</router-link>
+          <button v-if="!sent" class="btn btn--primary" :disabled="busy">
             {{ busy ? t("common.loading") : t("forgot.send") }}
           </button>
-          <button v-else type="button" class="btn btn--primary" style="height: 40px; padding: 0 24px" @click="goReset">
-            {{ t("reset.title") }}
-          </button>
+          <button v-else type="button" class="btn btn--primary" @click="goReset">{{ t("reset.title") }}</button>
         </div>
       </form>
     </div>
@@ -29,10 +28,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { post } from "../api";
+import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
 
@@ -59,4 +59,6 @@ async function submit() {
 function goReset() {
   router.push(`/reset-password?email=${encodeURIComponent(email.value)}`);
 }
+
+onMounted(loadPublicConfig);
 </script>

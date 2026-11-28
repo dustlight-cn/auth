@@ -86,6 +86,7 @@ pub async fn issue_tokens(
         session_id,
         grant_id,
         group_id,
+        auth_time: Utc::now().timestamp(),
         scope,
     };
     state
@@ -480,23 +481,9 @@ pub async fn authorize_get(
     Ok(response)
 }
 
-/// When the user authenticated, from the session row behind the access token.
-async fn session_auth_time(state: &SharedState, principal: &Principal) -> i64 {
-    if let Some(sid) = principal.token.session_id.as_deref() {
-        if let Ok(uuid) = uuid::Uuid::parse_str(sid) {
-            let row: Option<(DateTime<Utc>,)> =
-                sqlx::query_as("SELECT created_at FROM sessions WHERE id = $1")
-                    .bind(uuid)
-                    .fetch_optional(&state.db)
-                    .await
-                    .ok()
-                    .flatten();
-            if let Some((created,)) = row {
-                return created.timestamp();
-            }
-        }
-    }
-    Utc::now().timestamp()
+/// When the user authenticated, taken from the access token itself.
+async fn session_auth_time(_state: &SharedState, principal: &Principal) -> i64 {
+    principal.token.auth_time
 }
 
 #[allow(clippy::too_many_arguments)]

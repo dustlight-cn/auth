@@ -2,32 +2,30 @@
   <div class="g-auth">
     <div class="g-auth__card">
       <div class="g-auth__brand">
-        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" style="width: 40px; height: 40px; object-fit: contain" />
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" class="auth-icon" alt="" />
         <Logo v-else :size="40" />
-        <div class="g-auth__title">{{ t("login.title") }}</div>
-        <div class="g-auth__sub">{{ t("login.googleSub") }}</div>
+        <h1 class="g-auth__title">{{ t("login.title") }}</h1>
+        <p class="g-auth__sub">{{ t("login.googleSub") }}</p>
       </div>
 
       <form class="g-auth__form" @submit.prevent="submit">
-        <input v-model="account" class="input" autocomplete="username" :placeholder="t('login.accountPlaceholder')" style="height: 48px" />
-        <input v-model="password" class="input" type="password" autocomplete="current-password" :placeholder="t('login.password')" style="height: 48px" />
-        <div v-if="publicConfig.captcha_enabled">
-          <div class="row items-center q-gutter-sm no-wrap">
-            <img :src="captchaSvg" class="captcha-img" :title="t('captcha.refresh')" @click="refreshCaptcha" />
-            <input v-model="captchaCode" class="input" :placeholder="t('captcha.label')" style="height: 48px; flex: 1" />
-          </div>
+        <input v-model="account" class="input auth-input" autocomplete="username" :placeholder="t('login.accountPlaceholder')" />
+        <input v-model="password" class="input auth-input" type="password" autocomplete="current-password" :placeholder="t('login.password')" />
+        <div v-if="publicConfig.captcha_enabled" class="cluster">
+          <img :src="captchaSvg" class="captcha-img" :title="t('captcha.refresh')" alt="" @click="refreshCaptcha" />
+          <input v-model="captchaCode" class="input auth-input grow" :placeholder="t('captcha.label')" />
         </div>
-        <div class="row items-center" style="justify-content: space-between; margin-top: 4px">
-          <router-link to="/forgot-password" style="font-size: 14px; font-weight: 500">{{ t("login.forgot") }}</router-link>
-          <button class="btn btn--primary" style="height: 40px; padding: 0 24px" :disabled="busy">
+        <div class="auth-actions">
+          <router-link to="/forgot-password">{{ t("login.forgot") }}</router-link>
+          <button class="btn btn--primary" :disabled="busy">
             {{ busy ? t("common.loading") : t("login.submit") }}
           </button>
         </div>
       </form>
 
-      <div class="g-auth__links" style="justify-content: flex-start; gap: 6px">
+      <div class="auth-links auth-links--start">
         <span>{{ t("login.noAccount") }}</span>
-        <router-link to="/register" style="font-weight: 500">{{ t("login.register") }}</router-link>
+        <router-link to="/register">{{ t("login.register") }}</router-link>
       </div>
     </div>
     <div class="g-auth__foot">{{ t("auth.foot") }}</div>

@@ -264,6 +264,9 @@ def main():
     grants = jget("/v2/me/grants", token=user_token)
     check(not any(g["client_id"] == client_id for g in grants), "grant revoked")
 
+    # cleanup the application created by this run
+    call("DELETE", "/v2/apps/%d" % aid, token=token)
+
     print("\nRESULT: pass=%d fail=%d" % (PASS, FAIL))
     return 1 if FAIL else 0
 

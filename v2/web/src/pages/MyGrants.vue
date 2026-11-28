@@ -1,13 +1,8 @@
 <template>
-  <div>
-    <div class="page-head"><div class="page-head__main"><div class="page-head__sub">{{ t("grants.subtitle") }}</div></div></div>
-    <div class="card">
-      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
-      <div v-else-if="!grants.length" class="empty">
-        <div class="empty__icon"><q-icon name="key" size="26px" /></div>
-        <div class="empty__title">{{ t("grants.empty") }}</div>
-        <div class="empty__text">{{ t("grants.emptyHint") }}</div>
-      </div>
+  <AppPage :title="t('grants.title')" :subtitle="t('grants.subtitle')">
+    <SectionCard>
+      <div v-if="loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
+      <EmptyState v-else-if="!grants.length" icon="key" :title="t('grants.empty')" :text="t('grants.emptyHint')" />
       <div v-else class="rows">
         <div v-for="grant in grants" :key="grant.id" class="row">
           <div class="row__avatar">{{ grant.app_name.slice(0, 1).toUpperCase() }}</div>
@@ -17,12 +12,12 @@
           </div>
           <div class="row__side">
             <span v-for="scope in grant.scopes" :key="scope" class="chip">{{ scope }}</span>
-            <button class="btn btn--ghost" style="color: var(--danger)" @click="revoke(grant)">{{ t("grants.revoke") }}</button>
+            <button class="btn btn--text text-danger" @click="revoke(grant)">{{ t("grants.revoke") }}</button>
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </SectionCard>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
@@ -30,6 +25,9 @@ import { onMounted, ref } from "vue";
 import { Dialog, Notify } from "quasar";
 import { del, get } from "../api";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import EmptyState from "../components/EmptyState.vue";
 
 interface Grant {
   id: string;

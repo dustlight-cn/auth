@@ -2,11 +2,7 @@
   <div class="shell">
     <header class="g-header">
       <div class="g-header__brand" @click="go('/')">
-        <img
-          v-if="publicConfig.site_icon"
-          :src="publicConfig.site_icon"
-          style="width: 28px; height: 28px; object-fit: contain; border-radius: 6px"
-        />
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" class="brand-icon" alt="" />
         <Logo v-else :size="28" />
         <span class="g-header__name">{{ siteName }}</span>
       </div>
@@ -16,28 +12,28 @@
       </q-btn>
       <q-btn flat round dense icon="translate">
         <q-menu anchor="bottom right" self="top right">
-          <q-list style="min-width: 160px" class="q-pa-xs">
+          <q-list class="menu">
             <q-item v-for="item in locales" :key="item.value" clickable @click="setLocale(item.value)">
-              <q-item-section style="font-size: 13px">{{ item.label }}</q-item-section>
+              <q-item-section>{{ item.label }}</q-item-section>
             </q-item>
           </q-list>
         </q-menu>
       </q-btn>
-      <q-btn flat round dense class="lt-lg" icon="menu" @click="drawer = true" />
-      <q-avatar size="32px" style="background: var(--blue-50); color: var(--blue); font-weight: 500; cursor: pointer">
-        <img v-if="session.user?.avatar" :src="session.user.avatar" />
+      <q-btn class="lt-lg" flat round dense icon="menu" @click="drawer = true" />
+      <div class="avatar-32" @click="go('/')">
+        <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
         <span v-else>{{ userInitial }}</span>
         <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
-          <q-list style="min-width: 260px" class="q-pa-xs">
+          <q-list class="menu menu--wide">
             <q-item>
               <q-item-section avatar>
-                <q-avatar size="34px" style="background: var(--blue-50); color: var(--blue); font-weight: 500">
-                  <img v-if="session.user?.avatar" :src="session.user.avatar" />
+                <div class="avatar-34">
+                  <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
                   <span v-else>{{ userInitial }}</span>
-                </q-avatar>
+                </div>
               </q-item-section>
               <q-item-section>
-                <q-item-label style="font-size: 14px; font-weight: 500">{{ session.user?.display_name }}</q-item-label>
+                <q-item-label>{{ session.user?.display_name }}</q-item-label>
                 <q-item-label caption>{{ session.user?.email || "@" + session.user?.username }}</q-item-label>
               </q-item-section>
             </q-item>
@@ -46,11 +42,11 @@
             <q-item clickable @click="go('/security')"><q-item-section>安全</q-item-section></q-item>
             <q-separator class="q-my-xs" />
             <q-item clickable @click="signOutAndGo">
-              <q-item-section style="font-size: 13px">{{ t("app.signOut") }}</q-item-section>
+              <q-item-section>{{ t("app.signOut") }}</q-item-section>
             </q-item>
           </q-list>
         </q-menu>
-      </q-avatar>
+      </div>
     </header>
 
     <div class="g-body">
@@ -98,11 +94,11 @@
     </div>
 
     <q-drawer v-model="drawer" side="left" :width="260" class="bg-white lt-lg">
-      <div class="g-header__brand" style="padding: 18px 20px">
+      <div class="drawer-brand">
         <Logo :size="26" />
-        <span class="g-header__name" style="font-size: 17px">{{ siteName }}</span>
+        <span class="g-header__name">{{ siteName }}</span>
       </div>
-      <nav style="padding: 0 12px">
+      <nav class="drawer-nav">
         <div class="g-nav__label">账号</div>
         <div v-for="item in accountNav" :key="'m-' + item.to" class="g-nav__item" :class="{ 'is-active': isActive(item.to) }" @click="go(item.to)">
           <q-icon :name="item.icon" /><span>{{ t(item.label) }}</span>

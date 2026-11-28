@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <AppPage>
     <OrgHeader :gid="gid" tab="members">
       <template #actions>
         <button v-if="canManage" class="btn btn--primary" @click="dialog = true">
@@ -8,30 +8,31 @@
       </template>
     </OrgHeader>
 
-    <div v-if="!canManage" class="notice notice--info q-mb-md">{{ t("members.ownerOnly") }}</div>
+    <div v-if="!canManage" class="notice notice--info">{{ t("members.ownerOnly") }}</div>
 
-    <div class="card">
-      <div v-if="loading" class="q-pa-lg row justify-center"><q-spinner color="primary" size="26px" /></div>
-      <div v-else-if="!members.length" class="empty">
-        <div class="empty__icon"><q-icon name="group" size="26px" /></div>
-        <div class="empty__title">{{ t("members.emptyTitle") }}</div>
-        <div class="empty__text">{{ t("members.emptyText") }}</div>
-      </div>
+    <SectionCard>
+      <div v-if="loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
+      <EmptyState v-else-if="!members.length" icon="group" :title="t('members.emptyTitle')" :text="t('members.emptyText')" />
       <div v-else class="rows">
         <div v-for="member in members" :key="member.uid" class="row">
           <div class="row__avatar">
-            <img v-if="member.avatar" :src="member.avatar" />
+            <img v-if="member.avatar" :src="member.avatar" alt="" />
             <span v-else>{{ (member.display_name || member.username).slice(0, 1).toUpperCase() }}</span>
           </div>
           <div class="row__main">
             <div class="row__title">
               {{ member.display_name }}
-              <span v-if="member.uid === session.user?.uid" class="chip chip--brand" style="margin-left: 6px">{{ t("members.you") }}</span>
+              <span v-if="member.uid === session.user?.uid" class="chip chip--brand">{{ t("members.you") }}</span>
             </div>
             <div class="row__meta">@{{ member.username }}</div>
           </div>
           <div class="row__side">
-            <select v-if="canManage" class="input" style="width: 132px; height: 34px" :value="member.role" @change="changeRole(member, ($event.target as HTMLSelectElement).value)">
+            <select
+              v-if="canManage"
+              class="input select--sm"
+              :value="member.role"
+              @change="changeRole(member, ($event.target as HTMLSelectElement).value)"
+            >
               <option value="owner">{{ t("members.roleOwner") }}</option>
               <option value="member">{{ t("members.roleMember") }}</option>
             </select>
@@ -40,37 +41,49 @@
           </div>
         </div>
       </div>
-    </div>
+    </SectionCard>
 
     <q-dialog v-model="dialog">
-      <q-card style="width: 420px; max-width: 94vw">
-        <div class="card__head" style="border: 0"><div><div class="card__title">{{ t("members.add") }}</div><div class="card__desc">{{ t("members.addHint") }}</div></div></div>
-        <q-card-section class="q-gutter-md" style="padding: 20px">
-          <div class="field"><div class="field__label">{{ t("members.username") }}</div><input v-model="username" class="input" placeholder="alice" /></div>
-          <div class="field"><div class="field__label">{{ t("members.role") }}</div>
+      <q-card class="dialog--sm">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("members.add") }}</div>
+            <div class="card__desc">{{ t("members.addHint") }}</div>
+          </div>
+        </div>
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("members.username") }}</label>
+            <input v-model="username" class="input" placeholder="alice" />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("members.role") }}</label>
             <select v-model="role" class="input">
               <option value="member">{{ t("members.roleMember") }}</option>
               <option value="owner">{{ t("members.roleOwner") }}</option>
             </select>
           </div>
-        </q-card-section>
-        <q-card-actions style="padding: 12px 20px 18px" align="right">
-          <button class="btn btn--secondary" @click="dialog = false">{{ t("common.cancel") }}</button>
+        </div>
+        <div class="card__foot">
+          <button class="btn btn--ghost" @click="dialog = false">{{ t("common.cancel") }}</button>
           <button class="btn btn--primary" :disabled="busy" @click="add">{{ t("members.add") }}</button>
-        </q-card-actions>
+        </div>
       </q-card>
     </q-dialog>
-  </div>
+  </AppPage>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { Dialog, Notify } from "quasar";
 import { del, get, put } from "../api";
-import { useRoute } from "vue-router";
 import { selectGroup, session } from "../auth";
-import OrgHeader from "../components/OrgHeader.vue";
 import { t } from "../i18n";
+import AppPage from "../components/AppPage.vue";
+import SectionCard from "../components/SectionCard.vue";
+import EmptyState from "../components/EmptyState.vue";
+import OrgHeader from "../components/OrgHeader.vue";
 
 interface Member {
   uid: string;
@@ -90,12 +103,11 @@ const username = ref("");
 const role = ref("member");
 const canManage = computed(() => session.currentGroup?.role === "owner" || session.user?.is_platform_admin === true);
 
-function roleLabel(role?: string) {
-  return role === "owner" ? t("members.roleOwner") : t("members.roleMember");
+function roleLabel(value?: string) {
+  return value === "owner" ? t("members.roleOwner") : t("members.roleMember");
 }
 
 async function load() {
-  if (!gid.value) return;
   loading.value = true;
   try {
     members.value = await get<Member[]>(`/v2/groups/${gid.value}/members`);
@@ -142,7 +154,7 @@ function remove(member: Member) {
 }
 
 onMounted(() => {
-  const group = session.user?.groups?.find((g) => g.gid === gid.value);
+  const group = session.user?.groups?.find((item) => item.gid === gid.value);
   if (group && session.currentGroup?.gid !== gid.value) selectGroup(group);
   load();
 });

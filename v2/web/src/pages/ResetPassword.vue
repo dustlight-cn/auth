@@ -2,18 +2,19 @@
   <div class="g-auth">
     <div class="g-auth__card">
       <div class="g-auth__brand">
-        <Logo :size="40" />
-        <div class="g-auth__title">{{ t("reset.title") }}</div>
-        <div class="g-auth__sub">{{ t("reset.googleSub") }}</div>
+        <img v-if="publicConfig.site_icon" :src="publicConfig.site_icon" class="auth-icon" alt="" />
+        <Logo v-else :size="40" />
+        <h1 class="g-auth__title">{{ t("reset.title") }}</h1>
+        <p class="g-auth__sub">{{ t("reset.googleSub") }}</p>
       </div>
 
       <form class="g-auth__form" @submit.prevent="submit">
-        <input v-model="email" class="input" type="email" :placeholder="t('account.email')" style="height: 48px" />
-        <input v-model="code" class="input" inputmode="numeric" :placeholder="t('reset.code')" style="height: 48px" />
-        <input v-model="password" class="input" type="password" autocomplete="new-password" :placeholder="t('reset.newPassword')" style="height: 48px" />
-        <div class="row items-center" style="justify-content: space-between; margin-top: 4px">
-          <router-link to="/login" style="font-size: 14px; font-weight: 500">{{ t("forgot.backToLogin") }}</router-link>
-          <button class="btn btn--primary" style="height: 40px; padding: 0 24px" :disabled="busy">
+        <input v-model="email" class="input auth-input" type="email" :placeholder="t('account.email')" />
+        <input v-model="code" class="input auth-input" inputmode="numeric" :placeholder="t('reset.code')" />
+        <input v-model="password" class="input auth-input" type="password" autocomplete="new-password" :placeholder="t('reset.newPassword')" />
+        <div class="auth-actions">
+          <router-link to="/login">{{ t("forgot.backToLogin") }}</router-link>
+          <button class="btn btn--primary" :disabled="busy">
             {{ busy ? t("common.loading") : t("reset.submit") }}
           </button>
         </div>
@@ -24,10 +25,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { post } from "../api";
+import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
 
@@ -50,4 +52,6 @@ async function submit() {
     busy.value = false;
   }
 }
+
+onMounted(loadPublicConfig);
 </script>

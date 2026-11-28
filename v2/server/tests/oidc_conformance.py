@@ -315,6 +315,10 @@ def main():
     }), expect=400)
     check(True, "unregistered post_logout_redirect_uri is rejected")
 
+    # cleanup the clients created by this run so the console stays tidy
+    for app in (public_app, secret_app):
+        call("DELETE", f"/v2/apps/{app['aid']}", token=token)
+
     print(f"\nRESULT: pass={PASS} fail={FAIL}")
     return 1 if FAIL else 0
 
