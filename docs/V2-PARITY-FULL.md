@@ -301,3 +301,26 @@ users 55 · groups 109 · apps 110 · members 152（owner 109 + member 43）
 | 控制台中英文词条 | 中文 288 条、英文 288 条，**完全对齐**，无缺失键 |
 
 之前 release 里靠 `--set` 传入的两个值没有写进仓库的 values 文件，别人照文件部署会得到一个带 Ingress 的 chart——现在不会了。
+## 十九、授权矩阵测试（第十六轮）
+
+新增 `tests/authorization.py`（21 项，已并入 `sweep.sh` 与夜间 CronJob）：
+
+| 场景 | 断言 |
+| --- | --- |
+| 普通用户访问 `/v2/admin/users` `/groups` `/audit-logs` `/settings`（GET/PATCH）`/site-icon`（DELETE） | 全部 **403** |
+| 同样接口不带 token | 全部 **401** |
+| `GET /v2/users/not-a-number`（带 token） | 400 |
+| `GET /v2/users/999999999` | 404 |
+| `GET /v2/apps/by-client-id/does-not-exist` | 404 |
+| `GET /v2/auth/available?field=bogus` | 400 |
+| 空用户名/空密码注册、空登录 | 4xx（不出现 5xx） |
+| 超长 display_name | 4xx（不出现 5xx） |
+
+结果：
+
+```
+authorization: pass=21 fail=0
+SWEEP: all suites passed（173 项：40+21+16+13+36+8+6+21+12）
+```
+
+这条套件的价值在于：以后任何管理接口漏加管理员校验，或输入校验退化成 500，夜间巡检会直接变红。
