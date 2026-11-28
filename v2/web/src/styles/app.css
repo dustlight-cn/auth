@@ -198,7 +198,21 @@ a:hover { color: var(--blue-hover); }
   line-height: var(--lh-normal);
   color: var(--ink-2);
 }
-.page-head__actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 0 auto; }
+.page-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* narrow screens: let the action row take the full width instead of overflowing */
+@media (max-width: 560px) {
+  .page-head__actions { width: 100%; }
+  .page-head__actions .search { flex: 1 1 100%; min-width: 0; }
+  .page-head__actions .search__input { width: 100%; min-width: 0; }
+}
 
 /* ================================================================== stack / cluster */
 .stack { display: flex; flex-direction: column; gap: var(--section-gap); }

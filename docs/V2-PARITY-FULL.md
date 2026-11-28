@@ -575,3 +575,21 @@ sessions 12 · grants 0 · audit_logs 332
 ```
 
 现在定时任务共 6 个：backup → cert-renew → restore-drill → sweep → cert-check → housekeeping。
+## 三十二、窄屏适配修复（第二十九轮）
+
+用 320/360/390 三档宽度逐页检查横向溢出，发现 **`/docs` 页面在 320 与 360 下溢出**（`scrollWidth` 433 > 视口）。
+
+原因：`AppPage` 的页头操作区（搜索框 + 「OpenAPI JSON」按钮）是 `flex: 0 0 auto` 且不换行，窄屏时把整页撑宽；搜索框固定 220px。
+
+修复（`styles/app.css`）：
+
+```css
+.page-head__actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
+@media (max-width: 560px) {
+  .page-head__actions { width: 100%; }
+  .page-head__actions .search { flex: 1 1 100%; min-width: 0; }
+  .page-head__actions .search__input { width: 100%; min-width: 0; }
+}
+```
+
+复测：320 / 360 / 390 三档 × 5 个页面（个人信息、安全、组织、用户管理、API 文档）= **15 组，全部无横向溢出**。
