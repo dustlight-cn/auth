@@ -58,7 +58,7 @@
         "tags": [
           "oidc"
         ],
-        "summary": "OpenID Connect Discovery",
+        "summary": "OpenID Connect 发现文档",
         "operationId": "get_well-known_openid-configuration",
         "parameters": [],
         "responses": {
@@ -73,7 +73,7 @@
     },
     "/healthz": {
       "get": {
-        "summary": "Liveness probe",
+        "summary": "存活探针",
         "tags": [
           "health"
         ],
@@ -198,7 +198,7 @@
     },
     "/oauth/logout": {
       "get": {
-        "summary": "RP-initiated logout",
+        "summary": "RP 发起的注销",
         "tags": [
           "oidc"
         ],
@@ -281,7 +281,7 @@
     },
     "/readyz": {
       "get": {
-        "summary": "Readiness probe (database and Redis)",
+        "summary": "就绪探针（检查数据库与 Redis）",
         "tags": [
           "health"
         ],
@@ -301,7 +301,7 @@
         "tags": [
           "oidc"
         ],
-        "summary": "OpenID Connect UserInfo",
+        "summary": "OpenID Connect 用户信息",
         "operationId": "get_userinfo",
         "parameters": [],
         "responses": {
@@ -419,7 +419,7 @@
     },
     "/v2/admin/settings": {
       "patch": {
-        "summary": "Update the platform settings",
+        "summary": "修改平台设置",
         "tags": [
           "admin"
         ],
@@ -451,7 +451,7 @@
         }
       },
       "get": {
-        "summary": "Read the platform settings",
+        "summary": "读取平台设置",
         "tags": [
           "admin"
         ],
@@ -475,7 +475,7 @@
     },
     "/v2/admin/site-icon": {
       "delete": {
-        "summary": "Remove the site icon",
+        "summary": "删除站点图标",
         "tags": [
           "admin"
         ],
@@ -494,7 +494,7 @@
         }
       },
       "put": {
-        "summary": "Upload the site icon (PNG/JPEG/WebP)",
+        "summary": "上传站点图标（PNG/JPEG/WebP）",
         "tags": [
           "admin"
         ],
@@ -692,7 +692,7 @@
     },
     "/v2/apps/by-client-id/{client_id}": {
       "get": {
-        "summary": "Look up an application by client id",
+        "summary": "按 client_id 查询应用",
         "tags": [
           "apps"
         ],
@@ -1014,7 +1014,7 @@
     },
     "/v2/auth/available": {
       "get": {
-        "summary": "Check whether a username, email or phone is free",
+        "summary": "检查用户名 / 邮箱 / 手机号是否可用",
         "tags": [
           "auth"
         ],
@@ -1058,7 +1058,7 @@
     },
     "/v2/auth/captcha": {
       "get": {
-        "summary": "Issue a captcha",
+        "summary": "获取图形验证码",
         "tags": [
           "auth"
         ],
@@ -1079,7 +1079,7 @@
     },
     "/v2/auth/config": {
       "get": {
-        "summary": "Public switches for the sign-in page",
+        "summary": "登录页的公开开关与站点信息",
         "tags": [
           "auth"
         ],
@@ -1315,7 +1315,7 @@
     },
     "/v2/auth/phone/code": {
       "post": {
-        "summary": "Send an SMS code",
+        "summary": "发送短信验证码",
         "tags": [
           "auth"
         ],
@@ -1367,7 +1367,7 @@
     },
     "/v2/auth/phone/reset": {
       "post": {
-        "summary": "Reset the password with an SMS code",
+        "summary": "用短信验证码重置密码",
         "tags": [
           "auth"
         ],
@@ -1413,7 +1413,7 @@
     },
     "/v2/auth/phone/verify": {
       "post": {
-        "summary": "Confirm a phone number",
+        "summary": "校验短信验证码并绑定手机号",
         "tags": [
           "auth"
         ],
@@ -2186,7 +2186,7 @@
     },
     "/v2/openapi.json": {
       "get": {
-        "summary": "This document",
+        "summary": "本接口文档",
         "tags": [
           "docs"
         ],
@@ -2207,7 +2207,7 @@
     },
     "/v2/site/icon": {
       "get": {
-        "summary": "Serve the site icon",
+        "summary": "站点图标",
         "tags": [
           "admin"
         ],
@@ -2232,7 +2232,7 @@
     },
     "/v2/users/{uid}": {
       "get": {
-        "summary": "Public profile of a user",
+        "summary": "用户公开资料",
         "tags": [
           "me"
         ],

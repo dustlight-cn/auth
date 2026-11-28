@@ -606,3 +606,17 @@ sessions 12 · grants 0 · audit_logs 332
 修复后：2 成员 · 1 应用                          ← 单行
 overflow: false
 ```
+## 三十四、API 文档中文化（第三十一轮）
+
+控制台「API 文档」页的分组描述是中文，但接口摘要此前是英文（早期写规格时用英文），中英混排。
+
+已把 66 个 operation 的 `summary` 全部改为中文（例如 `Liveness probe` → 「存活探针」、`Public switches for the sign-in page` → 「登录页的公开开关与站点信息」）。
+
+验证：
+
+```
+GET /v2/openapi.json → 66 个 operation，英文摘要 0 个
+浏览器 /docs 页 → 出现「存活探针」，不再出现 "Liveness probe"，无横向溢出
+```
+
+实现说明：脚本用 `\u` 转义写入中文，避免 PowerShell 管道把 UTF-8 中文转成 GBK 导致乱码（这个坑本轮踩过一次）。
