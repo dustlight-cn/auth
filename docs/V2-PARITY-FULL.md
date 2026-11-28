@@ -453,3 +453,18 @@ ok  consent revocation stops the refresh token
 ok  consent revocation ends the client session
 sweep: 11 套件 203 项全绿
 ```
+## 二十六、性能验证（第二十三轮）
+
+前面几轮给每个请求加了 Redis 会话撤销检查（`SISMEMBER`），确认没有引入性能退化。
+
+工具：`v2/tools/bench.py`（注册临时用户 → 登录 → 采样）。
+
+测试实例实测（2 副本）：
+
+```
+/v2/me            avg= 5.1ms  p50= 5.1ms  p95= 5.7ms  max= 8.0ms
+/v2/auth/config   avg= 3.5ms  p50= 3.5ms  p95= 3.6ms  max= 3.6ms
+并发 10（100 请求） avg=38.0ms  p95=83.9ms  max=93.1ms
+```
+
+`/v2/me` 会经过 Redis（访问令牌 + 撤销集合）、Postgres（用户、管理员判定）与 JWT 校验，p95 仍低于 6ms；并发测试的数值更多受 Python 客户端线程限制，不代表服务端瓶颈。
