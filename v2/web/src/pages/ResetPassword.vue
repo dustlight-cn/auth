@@ -32,6 +32,7 @@ import { post } from "../api";
 import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
+import { showError } from "../errors";
 
 const route = useRoute();
 const router = useRouter();
@@ -47,7 +48,7 @@ async function submit() {
     Notify.create({ type: "positive", message: t("reset.done") });
     router.push("/login");
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }

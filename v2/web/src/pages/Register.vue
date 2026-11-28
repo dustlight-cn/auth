@@ -36,6 +36,7 @@ import { get, post } from "../api";
 import { login, loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
+import { showError } from "../errors";
 
 const router = useRouter();
 const username = ref("");
@@ -75,7 +76,7 @@ async function submit() {
     await login(username.value.trim(), password.value);
     router.push("/");
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
     if (publicConfig.captcha_enabled) await refreshCaptcha();
   } finally {
     busy.value = false;

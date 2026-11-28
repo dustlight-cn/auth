@@ -42,6 +42,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import InfoRow from "../components/InfoRow.vue";
 import OrgHeader from "../components/OrgHeader.vue";
+import { showError } from "../errors";
 
 interface GroupDetail {
   name: string;
@@ -81,7 +82,7 @@ async function save() {
     await refreshMe();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }
@@ -95,7 +96,7 @@ function removeGroup() {
       Notify.create({ type: "positive", message: t("msg.deleted") });
       router.push("/organizations");
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }

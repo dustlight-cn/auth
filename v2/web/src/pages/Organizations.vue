@@ -80,6 +80,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import InfoRow from "../components/InfoRow.vue";
 import EmptyState from "../components/EmptyState.vue";
+import { showError } from "../errors";
 
 interface GroupCard extends GroupRef {
   member_count?: number;
@@ -115,7 +116,7 @@ async function create() {
     form.description = "";
     router.push(`/organizations/${group.gid}/apps`);
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }

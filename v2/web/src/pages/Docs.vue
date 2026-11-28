@@ -41,6 +41,7 @@ import { Notify } from "quasar";
 import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
+import { showError } from "../errors";
 
 interface Operation {
   key: string;
@@ -122,7 +123,7 @@ onMounted(async () => {
   try {
     spec.value = await (await fetch("/v2/openapi.json")).json();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }

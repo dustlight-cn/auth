@@ -99,6 +99,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import InfoRow from "../components/InfoRow.vue";
 import EmptyState from "../components/EmptyState.vue";
+import { showError } from "../errors";
 
 const router = useRouter();
 const editOpen = ref(false);
@@ -142,7 +143,7 @@ async function onAvatar(event: Event) {
     avatarVersion.value = Date.now();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -153,7 +154,7 @@ async function removeAvatar() {
     await refreshMe();
     avatarVersion.value = Date.now();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -165,7 +166,7 @@ async function saveProfile() {
     editOpen.value = false;
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }

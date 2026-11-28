@@ -84,6 +84,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import EmptyState from "../components/EmptyState.vue";
 import OrgHeader from "../components/OrgHeader.vue";
+import { showError } from "../errors";
 
 interface Member {
   uid: string;
@@ -112,7 +113,7 @@ async function load() {
   try {
     members.value = await get<Member[]>(`/v2/groups/${gid.value}/members`);
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }
@@ -127,7 +128,7 @@ async function add() {
     username.value = "";
     await load();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }
@@ -138,7 +139,7 @@ async function changeRole(member: Member, value: string) {
     await put(`/v2/groups/${gid.value}/members/${member.uid}`, { role: value });
     await load();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -148,7 +149,7 @@ function remove(member: Member) {
       await del(`/v2/groups/${gid.value}/members/${member.uid}`);
       await load();
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }

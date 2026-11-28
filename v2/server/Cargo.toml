@@ -9,7 +9,7 @@ license = "Apache-2.0"
 [dependencies]
 axum = { version = "0.8", features = ["macros", "http2"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "catch-panic", "request-id"] }
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 

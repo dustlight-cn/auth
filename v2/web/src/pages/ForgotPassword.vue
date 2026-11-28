@@ -35,6 +35,7 @@ import { post } from "../api";
 import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
+import { showError } from "../errors";
 
 const router = useRouter();
 const email = ref("");
@@ -50,7 +51,7 @@ async function submit() {
     sent.value = true;
     devCode.value = result.code ?? "";
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }

@@ -37,6 +37,7 @@ import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import EmptyState from "../components/EmptyState.vue";
+import { showError } from "../errors";
 
 interface Entry {
   id: string;
@@ -69,7 +70,7 @@ async function load() {
   try {
     entries.value = (await get<{ items: Entry[] }>("/v2/admin/audit-logs?limit=100")).items;
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }

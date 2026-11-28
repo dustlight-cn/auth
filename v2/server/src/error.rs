@@ -177,11 +177,10 @@ impl ApiError {
 
     /// Missing / invalid bearer token produced by the security filter. The legacy security
     /// handlers always answered `403 Forbidden` for this case (`HandlerConfiguration`).
+    /// 401: missing, expired or invalid credentials. The console relies on this status to
+    /// refresh the token or send the user back to the sign-in page.
     pub fn unauthenticated(details: impl Into<String>) -> Self {
-        Self {
-            status_override: Some(403),
-            ..Self::details(code::UNAUTHORIZED, details)
-        }
+        Self::details(code::UNAUTHORIZED, details)
     }
 
     pub fn access_denied(details: impl Into<String>) -> Self {
@@ -251,12 +250,20 @@ impl IntoResponse for ApiError {
         } else {
             tracing::debug!(code = self.code, error = %self, "request rejected");
         }
-        (
+        let mut response = (
             status,
             [(header::CONTENT_TYPE, "application/json; charset=UTF-8")],
             Json(self),
         )
-            .into_response()
+            .into_response();
+        if status == StatusCode::UNAUTHORIZED {
+            // RFC 6750: tell clients this was a bearer token problem
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                "Bearer error=\"invalid_token\"".parse().expect("static header"),
+            );
+        }
+        response
     }
 }
 

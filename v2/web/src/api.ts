@@ -1,6 +1,25 @@
-// Thin fetch wrapper: bearer token, JSON in/out, project error envelope.
+// HTTP client: bearer token, one-shot refresh on 401, error classification.
+//
+// Every failure becomes an ApiError carrying:
+//   kind      network | unauthorized | forbidden | notFound | conflict | validation |
+//             rateLimited | server | unknown
+//   status    HTTP status (0 for network failures)
+//   code      business code from the {code,message,details} envelope
+//   details   server detail text (English, for logs and advanced hints)
+//   requestId value of x-request-id so a user can quote it in a bug report
 
 import { locale } from "./i18n";
+
+export type ErrorKind =
+  | "network"
+  | "unauthorized"
+  | "forbidden"
+  | "notFound"
+  | "conflict"
+  | "validation"
+  | "rateLimited"
+  | "server"
+  | "unknown";
 
 export interface ApiErrorBody {
   code: number;
@@ -9,81 +28,199 @@ export interface ApiErrorBody {
 }
 
 export class ApiError extends Error {
+  kind: ErrorKind;
   code: number;
+  status: number;
   details?: string | null;
+  requestId?: string;
 
-  constructor(body: ApiErrorBody) {
-    super(localizeError(body));
+  constructor(kind: ErrorKind, status: number, body: ApiErrorBody, requestId?: string) {
+    super(body.message);
+    this.kind = kind;
     this.code = body.code;
+    this.status = status;
     this.details = body.details;
+    this.requestId = requestId;
   }
 }
 
-/// Human friendly text for the common statuses; the backend messages stay English so that
-/// clients and logs are readable, the console translates what it can.
-function localizeError(body: ApiErrorBody): string {
-  if (locale() !== "zh") return body.message;
-  const byStatus: Record<number, string> = {
-    400: "请求参数有误",
-    401: "未登录或登录已过期",
-    403: "没有权限执行该操作",
-    404: "资源不存在",
-    409: "资源已存在",
-    422: "请求参数有误",
-    500: "服务器内部错误",
-  };
-  return byStatus[body.code] ?? body.message;
+function classify(status: number, code: number): ErrorKind {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404 || (code >= 2000 && code < 3000)) return "notFound";
+  if (status === 409 || (code >= 3000 && code < 4000)) return "conflict";
+  if (status === 429 || code === 9000) return "rateLimited";
+  if (status >= 500) return "server";
+  if (status === 400 || status === 422) return "validation";
+  return "unknown";
 }
 
 let token: string | null = null;
+let refreshToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let refreshing: Promise<boolean> | null = null;
+
+const REQUEST_TIMEOUT = 15000;
+const AUTH_FREE_PATHS = [
+  "/v2/auth/login",
+  "/v2/auth/register",
+  "/v2/auth/password/",
+  "/v2/auth/email/",
+  "/v2/auth/config",
+  "/v2/auth/captcha",
+  "/oauth/token",
+  "/.well-known/",
+  "/jwks",
+];
 
 export function setToken(value: string | null) {
   token = value;
+}
+
+export function setRefreshToken(value: string | null) {
+  refreshToken = value;
 }
 
 export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;
 }
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export function isAuthFree(path: string): boolean {
+  return AUTH_FREE_PATHS.some((prefix) => path.startsWith(prefix));
+}
+
+function parseBody(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+  try {
+    return await fetch(path, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/// Exchange the refresh token for a new access token. Single flight: concurrent 401s wait
+/// for the same attempt and are retried with the new token.
+async function refreshAccessToken(): Promise<boolean> {
+  if (!refreshToken) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const body = new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+          client_id: "console",
+        });
+        const response = await send("/oauth/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+        });
+        if (!response.ok) return false;
+        const payload = (await response.json()) as { access_token?: string; refresh_token?: string };
+        if (!payload.access_token) return false;
+        token = payload.access_token;
+        if (payload.refresh_token) refreshToken = payload.refresh_token;
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("auth.v2.token", token);
+          if (refreshToken) localStorage.setItem("auth.v2.refresh", refreshToken);
+        }
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshing = null;
+      }
+    })();
+  }
+  return refreshing;
+}
+
+async function request(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const response = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  const payload = text ? JSON.parse(text) : null;
-  if (!response.ok) {
-    if (response.status === 401 && unauthorizedHandler) unauthorizedHandler();
-    const error: ApiErrorBody =
-      payload && typeof payload.code === "number"
-        ? payload
-        : { code: response.status, message: response.statusText || "Request failed" };
-    throw new ApiError(error);
+  let response: Response;
+  try {
+    response = await send(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    const aborted = error instanceof DOMException && error.name === "AbortError";
+    throw new ApiError(
+      "network",
+      0,
+      {
+        code: -1,
+        message: aborted ? "request timed out" : "network unreachable",
+        details: aborted ? "timeout" : String((error as Error)?.message ?? error),
+      },
+    );
   }
-  return payload as T;
+
+  if (response.status === 401 && retry && !isAuthFree(path)) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return request(method, path, body, false);
+    unauthorizedHandler?.();
+  }
+  return response;
 }
 
-/// Upload raw bytes (images) with the bearer token; the browser sets the Content-Type.
-export async function upload<T>(path: string, file: Blob): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const response = await fetch(path, { method: "PUT", headers, body: file });
+async function unwrap<T>(response: Response): Promise<T> {
   const text = await response.text();
-  const payload = text ? JSON.parse(text) : null;
+  const requestId = response.headers.get("x-request-id") ?? undefined;
   if (!response.ok) {
-    if (response.status === 401 && unauthorizedHandler) unauthorizedHandler();
-    const error: ApiErrorBody =
+    const payload = parseBody(text) as ApiErrorBody | null;
+    const body: ApiErrorBody =
       payload && typeof payload.code === "number"
         ? payload
-        : { code: response.status, message: response.statusText || "Upload failed" };
-    throw new ApiError(error);
+        : {
+            code: -1,
+            message: response.statusText || "request failed",
+            details: text.slice(0, 200) || undefined,
+          };
+    throw new ApiError(classify(response.status, body.code), response.status, body, requestId);
   }
-  return payload as T;
+  return (parseBody(text) ?? null) as T;
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return unwrap<T>(await request(method, path, body));
+}
+
+/// Upload raw bytes (images) with the bearer token; the browser sets the content type.
+export async function upload<T>(path: string, file: Blob): Promise<T> {
+  let response: Response;
+  try {
+    response = await send(path, {
+      method: "PUT",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: file,
+    });
+  } catch (error) {
+    throw new ApiError("network", 0, {
+      code: -1,
+      message: "network unreachable",
+      details: String((error as Error)?.message ?? error),
+    });
+  }
+  if (response.status === 401) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return upload(path, file);
+    unauthorizedHandler?.();
+  }
+  return unwrap<T>(response);
 }
 
 export const get = <T>(path: string) => api<T>("GET", path);
@@ -91,3 +228,5 @@ export const post = <T>(path: string, body?: unknown) => api<T>("POST", path, bo
 export const patch = <T>(path: string, body: unknown) => api<T>("PATCH", path, body);
 export const put = <T>(path: string, body?: unknown) => api<T>("PUT", path, body ?? {});
 export const del = <T>(path: string) => api<T>("DELETE", path);
+// keep the locale import used so tree shaking does not drop the i18n module
+export const currentLocale = () => locale();

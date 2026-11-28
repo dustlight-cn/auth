@@ -115,8 +115,14 @@ aid = app["aid"]
 call("PUT", f"/v2/apps/{aid}/logo", raw=png_bytes(4), content_type="image/png", token=root_token, expect=200)
 status, _, payload, ctype = call("GET", f"/v2/apps/{aid}/logo", expect=200)
 check(ctype == "image/png" and len(payload) > 50, "app logo served")
-call("PUT", f"/v2/apps/{aid}/logo", raw=png_bytes(4), content_type="image/png", token=user_token, expect=403)
+# a user that exists but is not a member of the owning group still must be refused
+other = f"other{suffix}"
+call("POST", "/v2/auth/register", body={"username": other, "password": "Passw0rd!"}, expect=200)
+_, other_login, _, _ = call("POST", "/v2/auth/login", body={"login": other, "password": "Passw0rd!"}, expect=200)
+call("PUT", f"/v2/apps/{aid}/logo", raw=png_bytes(4), content_type="image/png", token=other_login["access_token"], expect=403)
 check(True, "non member cannot change the logo")
+call("PUT", f"/v2/users/{root_uid}/avatar", raw=png_bytes(4), content_type="image/png", token=user_token, expect=401)
+check(True, "deleted user's token is rejected with 401")
 
 print("== audit ==")
 status, data, _, _ = call("GET", "/v2/admin/audit-logs?limit=100", token=root_token, expect=200)

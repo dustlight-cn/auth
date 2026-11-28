@@ -53,6 +53,7 @@ import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
+import { showError } from "../errors";
 
 interface Settings {
   site_name: string;
@@ -75,7 +76,7 @@ async function load() {
     iconUrl.value = publicConfig.site_icon ? `${publicConfig.site_icon}?v=${iconVersion.value}` : "";
     loaded.value = true;
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -86,7 +87,7 @@ async function save() {
     await loadPublicConfig();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }
@@ -104,7 +105,7 @@ async function onIcon(event: Event) {
     iconUrl.value = `${publicConfig.site_icon}?v=${iconVersion.value}`;
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -114,7 +115,7 @@ async function removeIcon() {
     iconUrl.value = "";
     await loadPublicConfig();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 

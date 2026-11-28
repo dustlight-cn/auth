@@ -77,6 +77,7 @@ import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import InfoRow from "../components/InfoRow.vue";
+import { showError } from "../errors";
 
 interface SessionInfo {
   sid: string;
@@ -113,7 +114,7 @@ async function loadSessions() {
   try {
     sessions.value = await get<SessionInfo[]>("/v2/me/sessions");
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -127,7 +128,7 @@ async function savePassword() {
     password.new_password = "";
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busyPassword.value = false;
   }
@@ -141,7 +142,7 @@ async function startVerify() {
     devCode.value = result.code ?? "";
     verifyDialog.value = true;
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -153,7 +154,7 @@ async function doVerify() {
     verifyDialog.value = false;
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busyVerify.value = false;
   }
@@ -164,7 +165,7 @@ async function revokeSession(item: SessionInfo) {
     await del(`/v2/me/sessions/${item.sid}`);
     await loadSessions();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 </script>

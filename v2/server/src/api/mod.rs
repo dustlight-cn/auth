@@ -18,6 +18,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::error::{code, ApiError, Result};
@@ -102,6 +103,10 @@ impl FromRequest<SharedState> for Params {
         }
         Ok(Params(map))
     }
+}
+
+async fn method_not_allowed() -> impl IntoResponse {
+    ApiError::details(code::INPUT_INVALID, "method not allowed")
 }
 
 async fn not_found() -> impl IntoResponse {
@@ -228,7 +233,18 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/v2/apps/{aid}/grants", get(apps::list_app_grants))
         .route("/v2/openapi.json", get(docs::openapi))
+        .method_not_allowed_fallback(method_not_allowed)
         .fallback(not_found)
+        .layer(tower_http::request_id::SetRequestIdLayer::new(
+            axum::http::HeaderName::from_static("x-request-id"),
+            tower_http::request_id::MakeRequestUuid,
+        ))
+        .layer(tower_http::request_id::PropagateRequestIdLayer::new(
+            axum::http::HeaderName::from_static("x-request-id"),
+        ))
+        .layer(CatchPanicLayer::custom(|_| {
+            ApiError::internal("unexpected server error").into_response()
+        }))
         .layer(cors)
         .with_state(state)
 }

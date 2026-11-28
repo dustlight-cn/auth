@@ -28,6 +28,7 @@ import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import EmptyState from "../components/EmptyState.vue";
+import { showError } from "../errors";
 
 interface Grant {
   id: string;
@@ -49,7 +50,7 @@ async function load() {
   try {
     grants.value = await get<Grant[]>("/v2/me/grants");
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }
@@ -61,7 +62,7 @@ function revoke(grant: Grant) {
       await del(`/v2/me/grants/${grant.id}`);
       await load();
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }

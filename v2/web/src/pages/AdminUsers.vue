@@ -44,6 +44,7 @@ import { session } from "../auth";
 import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
+import { showError } from "../errors";
 
 interface AdminUser {
   uid: string;
@@ -65,7 +66,7 @@ async function load() {
     const params = query.value.trim() ? `?q=${encodeURIComponent(query.value.trim())}` : "";
     users.value = (await get<{ items: AdminUser[] }>(`/v2/admin/users${params}`)).items;
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }
@@ -82,7 +83,7 @@ function toggle(user: AdminUser) {
       await patch(`/v2/admin/users/${user.uid}`, { status: next });
       await load();
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   };
   if (next === "disabled") {
@@ -98,7 +99,7 @@ function remove(user: AdminUser) {
       await del(`/v2/admin/users/${user.uid}`);
       await load();
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }

@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { get, post, setToken, onUnauthorized } from "./api";
+import { get, post, setRefreshToken, setToken, onUnauthorized } from "./api";
 
 export interface GroupRef {
   gid: string;
@@ -61,6 +61,7 @@ export interface CaptchaAnswer {
 }
 
 const STORAGE_TOKEN = "auth.v2.token";
+const STORAGE_REFRESH = "auth.v2.refresh";
 const STORAGE_USER = "auth.v2.user";
 const STORAGE_GROUP = "auth.v2.group";
 
@@ -102,6 +103,8 @@ export function restoreSession() {
     session.token = storedToken;
     session.user = JSON.parse(storedUser) as CurrentUser;
     setToken(storedToken);
+    const storedRefresh = localStorage.getItem(STORAGE_REFRESH);
+    setRefreshToken(storedRefresh);
     const storedGroup = localStorage.getItem(STORAGE_GROUP);
     if (storedGroup) {
       session.currentGroup = JSON.parse(storedGroup) as GroupRef;
@@ -122,7 +125,10 @@ export function setSession(login: LoginResponse) {
   session.token = login.access_token;
   session.user = login.user;
   setToken(login.access_token);
+  setRefreshToken(login.refresh_token ?? null);
   localStorage.setItem(STORAGE_TOKEN, login.access_token);
+  if (login.refresh_token) localStorage.setItem(STORAGE_REFRESH, login.refresh_token);
+  else localStorage.removeItem(STORAGE_REFRESH);
   localStorage.setItem(STORAGE_USER, JSON.stringify(login.user));
   if (login.user.groups?.length) {
     const existing = session.currentGroup;
@@ -136,7 +142,9 @@ export function signOut() {
   session.user = null;
   session.currentGroup = null;
   setToken(null);
+  setRefreshToken(null);
   localStorage.removeItem(STORAGE_TOKEN);
+  localStorage.removeItem(STORAGE_REFRESH);
   localStorage.removeItem(STORAGE_USER);
   localStorage.removeItem(STORAGE_GROUP);
 }

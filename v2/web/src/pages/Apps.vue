@@ -204,6 +204,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import EmptyState from "../components/EmptyState.vue";
 import OrgHeader from "../components/OrgHeader.vue";
+import { showError } from "../errors";
 
 interface AppItem {
   aid: string;
@@ -246,7 +247,7 @@ async function load() {
       apps.value = (await get<{ items: AppItem[] }>("/v2/apps")).items;
     }
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     loading.value = false;
   }
@@ -285,7 +286,7 @@ async function create() {
     secretDialog.value = true;
     await load();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }
@@ -316,7 +317,7 @@ async function save() {
     Notify.create({ type: "positive", message: t("msg.saved") });
     await load();
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   } finally {
     busy.value = false;
   }
@@ -335,7 +336,7 @@ async function onLogo(event: Event) {
     logoVersion.value = Date.now();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 
@@ -347,7 +348,7 @@ function rotate(app: AppItem) {
       secret.client_secret = result.client_secret;
       secretDialog.value = true;
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }
@@ -359,7 +360,7 @@ function remove(app: AppItem) {
       Notify.create({ type: "positive", message: t("msg.deleted") });
       await load();
     } catch (error) {
-      Notify.create({ type: "negative", message: (error as Error).message });
+      showError(error);
     }
   });
 }
@@ -369,7 +370,7 @@ async function openGrants(app: AppItem) {
     grants.value = (await get<{ items: typeof grants.value }>(`/v2/apps/${app.aid}/grants`)).items;
     grantsDialog.value = true;
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    showError(error);
   }
 }
 

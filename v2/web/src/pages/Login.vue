@@ -8,6 +8,8 @@
         <p class="g-auth__sub">{{ t("login.googleSub") }}</p>
       </div>
 
+      <div v-if="expired" class="notice notice--warning">{{ t("err.expiredBanner") }}</div>
+
       <form class="g-auth__form" @submit.prevent="submit">
         <input v-model="account" class="input auth-input" autocomplete="username" :placeholder="t('login.accountPlaceholder')" />
         <input v-model="password" class="input auth-input" type="password" autocomplete="current-password" :placeholder="t('login.password')" />
@@ -33,16 +35,18 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Notify } from "quasar";
-import { get } from "../api";
+import { ApiError, get } from "../api";
 import { login, loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
+import { showError } from "../errors";
 
 const router = useRouter();
 const route = useRoute();
+const expired = computed(() => route.query.reason === "expired");
 const account = ref("");
 const password = ref("");
 const busy = ref(false);
@@ -75,7 +79,11 @@ async function submit() {
     );
     router.push((route.query.redirect as string) || "/");
   } catch (error) {
-    Notify.create({ type: "negative", message: (error as Error).message });
+    if (error instanceof ApiError && error.status === 401) {
+      Notify.create({ type: "warning", message: t("login.badCredentials") });
+    } else {
+      showError(error);
+    }
     if (publicConfig.captcha_enabled) await refreshCaptcha();
   } finally {
     busy.value = false;
