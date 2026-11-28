@@ -179,6 +179,8 @@ pub async fn audit_logs(
         .and_then(|v| v.parse::<i64>().ok())
         .unwrap_or(100)
         .clamp(1, 500);
+    // cursor pagination: pass the last id of the previous page to get older entries
+    let before_id = params.get("before_id").and_then(|v| v.parse::<i64>().ok());
     let action = params.get("action").filter(|a| !a.trim().is_empty());
     let group_id = params.get("group_id").and_then(|v| v.parse::<i64>().ok());
     let rows: Vec<(i64, DateTime<Utc>, Option<i64>, Option<String>, String, Option<String>, Option<i64>, Option<i64>, Option<Value>)> =
@@ -187,11 +189,13 @@ pub async fn audit_logs(
              FROM audit_logs l LEFT JOIN users u ON u.id = l.actor_id \
              WHERE ($1::text IS NULL OR l.action = $1) \
                AND ($2::bigint IS NULL OR l.group_id = $2) \
+               AND ($4::bigint IS NULL OR l.id < $4) \
              ORDER BY l.id DESC LIMIT $3",
         )
         .bind(action)
         .bind(group_id)
         .bind(limit)
+        .bind(before_id)
         .fetch_all(&state.db)
         .await?;
     let items: Vec<AuditEntry> = rows

@@ -24,6 +24,11 @@
             <span class="row__meta">{{ format(entry.at) }}</span>
           </div>
         </div>
+        <div v-if="more" class="row justify-center q-mt-md">
+          <button class="btn btn--secondary" :disabled="loadingMore" @click="loadMore">
+            {{ t("audit.more") }}
+          </button>
+        </div>
       </div>
     </SectionCard>
   </AppPage>
@@ -65,14 +70,36 @@ function icon(action: string): string {
   return "history";
 }
 
+const PAGE = 100;
+const more = ref(false);
+const loadingMore = ref(false);
+
 async function load() {
   loading.value = true;
   try {
-    entries.value = (await get<{ items: Entry[] }>("/v2/admin/audit-logs?limit=100")).items;
+    entries.value = (await get<{ items: Entry[] }>(`/v2/admin/audit-logs?limit=${PAGE}`)).items;
+    more.value = entries.value.length === PAGE;
   } catch (error) {
     showError(error);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadMore() {
+  if (!entries.value.length) return;
+  loadingMore.value = true;
+  try {
+    const last = entries.value[entries.value.length - 1].id;
+    const page = (await get<{ items: Entry[] }>(
+      `/v2/admin/audit-logs?limit=${PAGE}&before_id=${last}`,
+    )).items;
+    entries.value = [...entries.value, ...page];
+    more.value = page.length === PAGE;
+  } catch (error) {
+    showError(error);
+  } finally {
+    loadingMore.value = false;
   }
 }
 
