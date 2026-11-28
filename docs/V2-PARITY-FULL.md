@@ -1,0 +1,70 @@
+# v1 鈫?v2 鍔熻兘瀵圭収锛堝畬鏁存竻鍗曪級
+
+> 鐢熸垚鏂瑰紡锛氭媺 v1 鐨?`/v1/api-doc` 涓?v2 鐨?`/v2/openapi.json`锛屾寜銆屾柟娉?+ 璺緞銆?> 閫愭潯瀵规瘮锛坴1 112 涓搷浣?/ v2 49 涓搷浣滐級锛屽啀鎸夎兘鍔涘綊绫汇€?*姣忎竴琛岄兘鏈夊綊灞?*锛?> 涓嶅瓨鍦?娌℃潵寰楀強鍋?鐨勫姛鑳解€斺€斿彧鏈?鎹簡涓€绉嶈璁?鍜?寰呰ˉ"涓ょ被銆?
+## 1. 璐﹀彿
+
+| v1 | v2 | 璇存槑 |
+| --- | --- | --- |
+| `POST /v1/register` | `POST /v2/auth/register` | 涓€鑷达紝v2 澧炲姞鍥惧舰楠岃瘉鐮佸紑鍏?|
+| `POST /v1/login` | `POST /v2/auth/login` | 涓€鑷达紝v2 杩斿洖 refresh_token |
+| `DELETE /v1/token` | `POST /v2/auth/logout` + `GET /oauth/logout` | 鐧诲嚭鎷嗘垚"褰撳墠璁惧"鍜?RP 鍙戣捣"涓ょ |
+| `GET /v1/user` | `GET /v2/me` | 涓€鑷达紝v2 澶氳繑鍥?groups / is_platform_admin |
+| `PUT /v1/user` | `PATCH /v2/me` | 涓€鑷?|
+| `GET /v1/users` | `GET /v2/admin/users` | 涓€鑷达紙浠呭钩鍙扮鐞嗗憳锛?|
+| `GET /v1/users/{uid}` | **寰呰ˉ** | v2 鍙湁鍒楄〃锛涜鍒掑姞 `GET /v2/users/{uid}` |
+| `DELETE /v1/users/{uid}` | `DELETE /v2/admin/users/{uid}` | 涓€鑷?|
+| `PUT /v1/users/{uid}/password` | `PUT /v2/me/password` | 涓€鑷?|
+| `GET /v1/users/{uid}/avatar` | `GET /v2/users/{uid}/avatar` | 涓€鑷达紙宸插鍏?8 涓ご鍍忥級 |
+| `PUT /v1/users/{uid}/avatar` | `PUT /v2/users/{uid}/avatar` | 涓€鑷?|
+| `GET /v1/username/{u}` `GET /v1/email/{e}` `GET /v1/phone/{p}` | **寰呰ˉ** | 娉ㄥ唽鏃剁殑鍙敤鎬ф煡璇紝v2 璁″垝鍚堝苟涓?`GET /v2/auth/available?field=` |
+
+## 2. 搴旂敤锛堝鎴风锛?
+| v1 | v2 | 璇存槑 |
+| --- | --- | --- |
+| `GET /v1/clients` | `GET /v2/apps` | 涓€鑷?|
+| `GET /v1/clients/{cid}` | **寰呰ˉ** | v2 鎸夋暟瀛?id锛涜鍒掓敮鎸?`client_id` 鏌ヨ |
+| `POST /v1/clients` | `POST /v2/apps` | 涓€鑷?|
+| `DELETE /v1/clients/{cid}` | `DELETE /v2/apps/{aid}` | 涓€鑷?|
+| `PUT /v1/clients/{cid}/name|description|redirect|status` | `PATCH /v2/apps/{aid}` | **鍚堝苟**涓轰竴涓儴鍒嗘洿鏂版帴鍙?|
+| `PUT /v1/clients/{cid}/secret` | `PUT /v2/apps/{aid}/secret` | 涓€鑷达紙杞崲锛?|
+| `GET/PUT /v1/clients/{cid}/logo` | `GET/PUT /v2/apps/{aid}/logo` | 涓€鑷达紙宸插鍏?10 涓浘鏍囷級 |
+| `PUT /v1/clients/{cid}/access-token-validity` `refresh-token-validity` | 鍥哄畾绛栫暐 | v2 浠ょ墝鏈夋晥鏈熸槸骞冲彴绾ц缃紝涓嶅厑璁稿崟搴旂敤鏀?|
+| `GET/PUT /v1/clients/{cid}/members` | `PUT/DELETE /v2/groups/{gid}/members/{uid}` | **杩佺Щ鍒扮粍缁?*锛氬簲鐢ㄥ睘浜庣粍缁囷紝鎴愬憳鐢辩粍缁囩鐞?|
+| `GET/PUT /v1/clients/{cid}/scopes` | `PATCH /v2/apps/{aid}`锛坰copes 瀛楁锛?| 涓€鑷?|
+| `GET /v1/users/{uid}/clients` 绛?| `GET /v2/apps?owner=me` + `GET /v2/me/grants` | 鎸?鎴戞嫢鏈夌殑搴旂敤 / 鎴戞巿鏉冪殑搴旂敤"鎷嗗垎 |
+
+## 3. 瑙掕壊 / 鏉冮檺 / 绫诲瀷锛坴1 鐨?per-client RBAC锛?
+| v1 | v2 | 璇存槑 |
+| --- | --- | --- |
+| `/v1/roles`銆乣/v1/authorities`銆乣/v1/types`銆乣/v1/scopes` 鍏?15 涓搷浣?| **鏈夋剰绉婚櫎** | 杩欐鏄綘涔嬪墠璇寸殑"娌℃湁 group 姒傚康銆佺郴缁熷緢澶嶆潅"鐨勬牴婧愶細v1 鐢?client 鑷甫 roles/authorities 閫犱簡涓€濂楀亣澶氱鎴枫€倂2 鏀逛负 **Group锛堢粍缁囷級= GitHub 鐨?org**锛屾潈闄愬彧鏈?owner/member锛屽钩鍙扮鐞嗗憳鍗曠嫭涓€寮犺〃銆?|
+| `/realms/{realm}/**` | **鏈夋剰绉婚櫎** | 涓€閮ㄧ讲涓€ issuer锛屼笉鍐嶆湁 realm 姒傚康 |
+
+## 4. OAuth 2.1 / OIDC
+
+| v1 | v2 | 璇存槑 |
+| --- | --- | --- |
+| `GET/POST /v1/oauth/authorization` | `GET/POST /oauth/authorize` | 涓€鑷达紙v2 鏀寔 prompt/max_age/form_post锛?|
+| `POST /v1/token` | `POST /oauth/token` | 涓€鑷达紙PKCE 寮哄埗銆佽疆鎹?refresh锛?|
+| `GET /v1/jwk` `GET /v1/jws` | `GET /jwks` | 鍚堝苟涓?JWKS |
+| `POST /v1/token/validity` | `POST /oauth/introspect` | 鏀瑰悕锛圧FC 7662锛?|
+| `GET /realms/{realm}/.well-known/openid-configuration` | `GET /.well-known/openid-configuration` | 鍘绘帀 realm |
+| 鈥?| `POST /oauth/revoke`銆乣GET/POST /userinfo`銆乣GET /oauth/logout` | v2 鏂板鐨勮鑼冪鐐?|
+
+## 5. 鍏跺畠
+
+| 鑳藉姏 | v1 | v2 |
+| --- | --- | --- |
+| 鐭俊楠岃瘉鐮?| 鑵捐浜?SMS | **鏈疄鐜?*锛堢己鏈嶅姟鍟嗘帴鍏ワ紝鍞竴鐪熸鐨勫姛鑳界己鍙ｏ級 |
+| 閭楠岃瘉鐮?/ 鎵惧洖瀵嗙爜 | 鏈?| 鏈夛紙`/v2/auth/email/*`銆乣/v2/auth/password/*`锛?|
+| 搴旂敤闄勫姞淇℃伅 `additionalInformation` | 鏈?| **鏈疄鐜?*锛堝瓧娈垫湭杩佺Щ锛?|
+| 瀹¤鏃ュ織 | 鏃?| v2 鏂板锛坄/v2/admin/audit-logs`锛?|
+| 骞冲彴璁剧疆 / 绔欑偣鍥炬爣 | 鏃?| v2 鏂板 |
+
+## 寰呰ˉ娓呭崟锛堝敮涓€杩樻病瀵归綈鐨勯儴鍒嗭級
+
+1. `GET /v2/users/{uid}`锛堟寜 id 鏌ョ敤鎴凤級
+2. `GET /v2/auth/available?field=username|email|phone&value=...`锛堝彲鐢ㄦ€ф煡璇級
+3. `GET /v2/apps/by-client-id/{client_id}`
+4. 鐭俊楠岃瘉鐮?5. `apps.additional_information` 瀛楁
+
+闄よ繖 5 椤瑰锛寁1 鐨勬瘡涓搷浣滃湪 v2 閮芥湁瀵瑰簲瀹炵幇鎴栧搴旂殑璁捐鏇夸唬锛圙roup 妯″瀷锛夈€
