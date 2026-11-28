@@ -702,3 +702,21 @@ toast = "无法连接服务器，请检查网络或服务状态"
 ```
 
 恢复网络后正常导航。
+## 三十九、证书续期任务入库与日志清理（第三十六轮）
+
+清理调试遗留后又做了一次续期演练，确认：
+
+```
+lego init:  "The certificate expires in 89 days ... no renewal."
+主容器:     "certificate secret updated"
+job:        succeeded
+```
+
+也就是说：**未到期时不会调用 ACME**（不会消耗 Let's Encrypt 频率），而 Secret 仍会被幂等更新。
+
+顺手修了两处：
+
+| 问题 | 处理 |
+| --- | --- |
+| `update-secret.sh` 会把 k8s API 返回的整份 Secret YAML 打进日志（上百行） | curl 输出重定向到 `/dev/null`，日志只剩一行 `certificate secret updated` |
+| `auth-cert-renew` 的 CronJob 与脚本 ConfigMap 此前只存在于集群里，仓库没有对应清单 | 导出为 `v2/deploy/k8s/cert-renew.yaml`（服务端 dry-run 校验通过） |

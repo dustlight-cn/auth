@@ -1,0 +1,98 @@
+# Certificate renewal for auth.dustlight.cn.
+#
+# initContainer (lego) renews only when the certificate is inside the 30 day window; a run that is
+# not due logs "no renewal" and does no ACME call. The main container then patches the TLS secret
+# from the certificate on the hostPath, so the ingress picks the new certificate up automatically.
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: auth-cert-renew
+spec:
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: lego-auth
+        spec:
+          containers:
+          - command:
+            - /bin/sh
+            - /scripts/update-secret.sh
+            image: rust:1-bookworm
+            imagePullPolicy: IfNotPresent
+            name: update-secret
+            resources: {}
+            terminationMessagePath: /dev/termination-log
+            terminationMessagePolicy: File
+            volumeMounts:
+            - mountPath: /data
+              name: data
+              readOnly: true
+            - mountPath: /scripts
+              name: scripts
+          dnsPolicy: ClusterFirst
+          initContainers:
+          - args:
+            - --accept-tos
+            - --email=hansin@dustlight.cn
+            - --domains=auth.dustlight.cn
+            - --http
+            - --http.port=:8080
+            - --path=/data
+            - --server=https://acme-v02.api.letsencrypt.org/directory
+            - renew
+            image: goacme/lego:v4.20.4
+            imagePullPolicy: IfNotPresent
+            name: renew
+            resources: {}
+            terminationMessagePath: /dev/termination-log
+            terminationMessagePolicy: File
+            volumeMounts:
+            - mountPath: /data
+              name: data
+          nodeSelector:
+            kubernetes.io/hostname: node-3
+          restartPolicy: Never
+          schedulerName: default-scheduler
+          securityContext: {}
+          serviceAccount: auth-cert-renewer
+          serviceAccountName: auth-cert-renewer
+          terminationGracePeriodSeconds: 30
+          volumes:
+          - hostPath:
+              path: /var/lib/lego-auth
+              type: DirectoryOrCreate
+            name: data
+          - configMap:
+              defaultMode: 420
+              name: auth-cert-renewer
+            name: scripts
+  schedule: 17 3 1 * *
+  successfulJobsHistoryLimit: 3
+  suspend: false
+---
+apiVersion: v1
+data:
+  update-secret.sh: |-
+    #!/bin/sh
+    set -e
+    API=https://kubernetes.default.svc
+    SA=/var/run/secrets/kubernetes.io/serviceaccount
+    TOKEN=$(cat $SA/token)
+    CRT=/data/certificates/auth.dustlight.cn.crt
+    KEY=/data/certificates/auth.dustlight.cn.key
+    [ -f "$CRT" ] || { echo "no certificate yet"; exit 0; }
+    B64CRT=$(base64 -w0 "$CRT")
+    B64KEY=$(base64 -w0 "$KEY")
+    BODY=$(printf '{"data":{"tls.crt":"%s","tls.key":"%s"}}' "$B64CRT" "$B64KEY")
+    curl -sf --cacert $SA/ca.crt -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/merge-patch+json" -X PATCH \
+      "$API/api/v1/namespaces/dustlight/secrets/auth-dustlight-tls" -d "$BODY" > /dev/null
+    echo "certificate secret updated"
+kind: ConfigMap
+metadata:
+  name: auth-cert-renewer
