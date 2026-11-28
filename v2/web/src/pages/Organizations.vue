@@ -23,7 +23,7 @@
               </span>
             </span>
             <span class="info-row__value">
-              {{ group.slug }} · {{ group.member_count ?? "—" }} {{ t("home.members") }} · {{ group.app_count ?? "—" }} {{ t("home.apps") }}
+              {{ group.member_count ?? "—" }} {{ t("home.members") }} · {{ group.app_count ?? "—" }} {{ t("home.apps") }}
             </span>
           </span>
           <span class="info-row__side">
