@@ -2,11 +2,11 @@
 
     python3 tests/settings.py [base_url]
 
-Restores every setting it changes, even when it fails - except the site icon: the icon test
-uploads and then removes it, so a deployment that had a custom icon loses it.
+Restores every setting it changes, even when it fails.
 
-NEVER run this against production. Use the dedicated test instance
-(http://auth-v2-test.dustlight.svc.cluster.local:8080) or `tests/sweep.sh`.
+Do not point this at production: the suites create and delete users, apps and groups, so they
+belong on the dedicated test instance (http://auth-v2-test.dustlight.svc.cluster.local:8080)
+or behind `tests/sweep.sh`.
 """
 import json, sys, time, urllib.error, urllib.request
 
