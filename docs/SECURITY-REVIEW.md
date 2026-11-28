@@ -86,3 +86,24 @@ sweep → 8 个套件全绿（149 项）
 smoke 40 · admin_files 21 · settings 16 · password_reset 13
 oidc 36 · phone 8 · security 6 · captcha 12  = 152 项
 ```
+## 十四、外部可达面复核（第十一轮）
+
+逐个探测公网入口，确认都落到正确处理器、没有被 SPA 兜底：
+
+| 路径 | 结果 | 类型 |
+| --- | --- | --- |
+| `/v2/me`（无 token） | 401 | JSON |
+| `/v2/auth/config` | 200 | JSON |
+| `/v2/openapi.json` | 200 | JSON |
+| `/jwks` | 200 | JSON |
+| `/.well-known/openid-configuration` | 200 | JSON |
+| `/healthz` | 200 | 空体 |
+| `/readyz` | 200 | `{"status":"ready"}` |
+| `/v2/definitely-not-a-route` | 404 | JSON |
+| `/oauth/token`（无客户端认证） | 401 | JSON |
+| `/v2/auth/logout`（POST，无 token） | 401 | JSON |
+| `/`、`/security`、`/organizations/2001/apps`、`/admin/users`、`/docs`、`/login` | 200 | SPA（`id="app"`） |
+| `/v2/site/icon` | 200 | image/png |
+| `/assets/index-*.js` | 200 | application/javascript |
+
+结论：API 路径全部返回 JSON（不会误落 SPA），前端深链接刷新正常，静态资源与图标正常。
