@@ -376,3 +376,20 @@ pub async fn my_role_in_group(
     };
     repo::group_role(&state.db, gid, user).await
 }
+
+/// `GET /v2/apps/by-client-id/{client_id}` -- v1 parity: `GET /v1/clients/{cid}`.
+pub async fn app_by_client_id(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(client_id): Path<String>,
+) -> Result<Json<Value>> {
+    let app = repo::app_by_client_id(&state.db, &client_id)
+        .await?
+        .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
+    let access = authz::app_access(&state.db, &principal, &app).await?;
+    if !access.read {
+        return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
+    }
+    let (name, slug) = repo::owner_display(&state.db, &app).await?;
+    Ok(Json(to_value(&app, name, slug)))
+}

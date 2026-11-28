@@ -248,3 +248,34 @@ pub async fn logout(State(state): State<SharedState>, principal: Principal) -> R
         .await;
     Ok(Json(json!({ "ok": true })))
 }
+
+/// `GET /v2/auth/available?field=username|email|phone&value=...`
+/// v1 had one endpoint per field (`/v1/username/{u}`, `/v1/email/{e}`, `/v1/phone/{p}`).
+pub async fn available(
+    State(state): State<SharedState>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>> {
+    let field = params.get("field").map(|v| v.as_str()).unwrap_or("");
+    let value = params.get("value").map(|v| v.trim()).unwrap_or("");
+    if value.is_empty() {
+        return Err(ApiError::input_invalid("value is required"));
+    }
+    let taken: bool = match field {
+        "username" => sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower($1))",
+        )
+        .bind(value)
+        .fetch_one(&state.db)
+        .await?,
+        "email" => sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = lower($1))")
+            .bind(value)
+            .fetch_one(&state.db)
+            .await?,
+        "phone" => sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1)")
+            .bind(value)
+            .fetch_one(&state.db)
+            .await?,
+        _ => return Err(ApiError::input_invalid("field must be username, email or phone")),
+    };
+    Ok(Json(serde_json::json!({ "field": field, "value": value, "available": !taken })))
+}

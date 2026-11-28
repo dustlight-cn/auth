@@ -11,18 +11,18 @@
 | `GET /v1/user` | `GET /v2/me` | 涓€鑷达紝v2 澶氳繑鍥?groups / is_platform_admin |
 | `PUT /v1/user` | `PATCH /v2/me` | 涓€鑷?|
 | `GET /v1/users` | `GET /v2/admin/users` | 涓€鑷达紙浠呭钩鍙扮鐞嗗憳锛?|
-| `GET /v1/users/{uid}` | **寰呰ˉ** | v2 鍙湁鍒楄〃锛涜鍒掑姞 `GET /v2/users/{uid}` |
+| `GET /v1/users/{uid}` | `GET /v2/users/{uid}` | 鉁?宸插疄鐜板苟閮ㄧ讲 |
 | `DELETE /v1/users/{uid}` | `DELETE /v2/admin/users/{uid}` | 涓€鑷?|
 | `PUT /v1/users/{uid}/password` | `PUT /v2/me/password` | 涓€鑷?|
 | `GET /v1/users/{uid}/avatar` | `GET /v2/users/{uid}/avatar` | 涓€鑷达紙宸插鍏?8 涓ご鍍忥級 |
 | `PUT /v1/users/{uid}/avatar` | `PUT /v2/users/{uid}/avatar` | 涓€鑷?|
-| `GET /v1/username/{u}` `GET /v1/email/{e}` `GET /v1/phone/{p}` | **寰呰ˉ** | 娉ㄥ唽鏃剁殑鍙敤鎬ф煡璇紝v2 璁″垝鍚堝苟涓?`GET /v2/auth/available?field=` |
+| `GET /v1/username/{u}` `GET /v1/email/{e}` `GET /v1/phone/{p}` | `GET /v2/auth/available?field=&value=` | 鉁?宸插疄鐜板苟閮ㄧ讲 |
 
 ## 2. 搴旂敤锛堝鎴风锛?
 | v1 | v2 | 璇存槑 |
 | --- | --- | --- |
 | `GET /v1/clients` | `GET /v2/apps` | 涓€鑷?|
-| `GET /v1/clients/{cid}` | **寰呰ˉ** | v2 鎸夋暟瀛?id锛涜鍒掓敮鎸?`client_id` 鏌ヨ |
+| `GET /v1/clients/{cid}` | `GET /v2/apps/by-client-id/{client_id}` | 鉁?宸插疄鐜板苟閮ㄧ讲 |
 | `POST /v1/clients` | `POST /v2/apps` | 涓€鑷?|
 | `DELETE /v1/clients/{cid}` | `DELETE /v2/apps/{aid}` | 涓€鑷?|
 | `PUT /v1/clients/{cid}/name|description|redirect|status` | `PATCH /v2/apps/{aid}` | **鍚堝苟**涓轰竴涓儴鍒嗘洿鏂版帴鍙?|
@@ -56,15 +56,12 @@
 | --- | --- | --- |
 | 鐭俊楠岃瘉鐮?| 鑵捐浜?SMS | **鏈疄鐜?*锛堢己鏈嶅姟鍟嗘帴鍏ワ紝鍞竴鐪熸鐨勫姛鑳界己鍙ｏ級 |
 | 閭楠岃瘉鐮?/ 鎵惧洖瀵嗙爜 | 鏈?| 鏈夛紙`/v2/auth/email/*`銆乣/v2/auth/password/*`锛?|
-| 搴旂敤闄勫姞淇℃伅 `additionalInformation` | 鏈?| **鏈疄鐜?*锛堝瓧娈垫湭杩佺Щ锛?|
+| 搴旂敤闄勫姞淇℃伅 `additionalInformation` | 鏈?| 宸插姞鍒?`apps.additional_information`锛坴1 鏁版嵁涓虹┖锛屾帴鍙ｅ洖濉緟鍋氾級 |
 | 瀹¤鏃ュ織 | 鏃?| v2 鏂板锛坄/v2/admin/audit-logs`锛?|
 | 骞冲彴璁剧疆 / 绔欑偣鍥炬爣 | 鏃?| v2 鏂板 |
 
-## 寰呰ˉ娓呭崟锛堝敮涓€杩樻病瀵归綈鐨勯儴鍒嗭級
+## 寰呰ˉ娓呭崟
 
-1. `GET /v2/users/{uid}`锛堟寜 id 鏌ョ敤鎴凤級
-2. `GET /v2/auth/available?field=username|email|phone&value=...`锛堝彲鐢ㄦ€ф煡璇級
-3. `GET /v2/apps/by-client-id/{client_id}`
-4. 鐭俊楠岃瘉鐮?5. `apps.additional_information` 瀛楁
+1. 鐭俊楠岃瘉鐮侊紙鑵捐浜戯紝鍑嵁瑙?v1 ConfigMap锛?2. `apps.additional_information` 鍦?API 鍝嶅簲涓繑鍥烇紙鍒楀凡寤猴紝v1 鏃犳暟鎹級
 
 闄よ繖 5 椤瑰锛寁1 鐨勬瘡涓搷浣滃湪 v2 閮芥湁瀵瑰簲瀹炵幇鎴栧搴旂殑璁捐鏇夸唬锛圙roup 妯″瀷锛夈€

@@ -156,6 +156,7 @@ pub fn router(state: SharedState) -> Router {
         )
         // ------------------------------------------------------------ auth
         .route("/v2/auth/config", get(captcha::public_config))
+        .route("/v2/auth/available", get(auth::available))
         .route("/v2/auth/captcha", get(captcha::issue))
         .route("/v2/auth/register", post(auth::register))
         .route("/v2/auth/login", post(auth::login))
@@ -221,6 +222,8 @@ pub fn router(state: SharedState) -> Router {
             patch(admin::set_user_status).delete(admin::delete_user),
         )
         .route("/v2/admin/groups", get(admin::list_groups))
+        .route("/v2/users/{uid}", get(me::user_profile))
+        .route("/v2/apps/by-client-id/{client_id}", get(apps::app_by_client_id))
         .route("/v2/site/icon", get(settings::get_site_icon))
         .route(
             "/v2/admin/site-icon",

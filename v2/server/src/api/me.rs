@@ -227,3 +227,22 @@ pub async fn revoke_session(
     }
     Ok(Json(json!({ "ok": true })))
 }
+
+/// `GET /v2/users/{uid}` -- public profile of any user (v1 parity: `GET /v1/users/{uid}`).
+pub async fn user_profile(
+    State(state): State<SharedState>,
+    _principal: Principal,
+    Path(uid): Path<i64>,
+) -> Result<Json<Value>> {
+    let user = crate::repo::user_by_id(&state.db, uid)
+        .await?
+        .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
+    Ok(Json(serde_json::json!({
+        "uid": user.id,
+        "username": user.username,
+        "display_name": user.display_name,
+        "avatar": user.avatar_key.as_ref().map(|_| format!("/v2/users/{}/avatar", user.id)),
+        "status": user.status,
+        "created_at": user.created_at,
+    })))
+}
