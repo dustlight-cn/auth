@@ -1,0 +1,41 @@
+# Weekly housekeeping: prune rows nothing reads any more.
+#   sessions    - revoked more than 7 days ago, or idle for 90 days
+#   grants      - revoked more than 90 days ago
+#   audit_logs  - older than 365 days (kept for a year)
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-housekeeping, namespace: dustlight}
+spec:
+  schedule: "47 4 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: housekeeping
+              image: postgres:17-alpine
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  psql -v ON_ERROR_STOP=1 <<'SQL'
+                  DELETE FROM sessions WHERE (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')
+                                       OR (last_seen_at IS NOT NULL AND last_seen_at < now() - interval '90 days');
+                  DELETE FROM oauth_grants WHERE revoked_at IS NOT NULL AND revoked_at < now() - interval '90 days';
+                  DELETE FROM audit_logs WHERE at < now() - interval '365 days';
+                  SELECT 'sessions' AS table_name, count(*) FROM sessions
+                  UNION ALL SELECT 'grants', count(*) FROM oauth_grants
+                  UNION ALL SELECT 'audit_logs', count(*) FROM audit_logs;
+                  SQL
+              env:
+                - {name: PGHOST, value: "auth-v2-auth-postgres"}
+                - {name: PGUSER, value: "auth"}
+                - {name: PGDATABASE, value: "auth_v2"}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}

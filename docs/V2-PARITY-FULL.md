@@ -558,3 +558,20 @@ GET /v2/admin/audit-logs → 401
 ```
 
 `sessions` 套件新增断言（18 项）：撤销会话后其 refresh token 兑换被拒。
+## 三十一、会话与日志清理（第二十八轮）
+
+巡检发现生产 `sessions` 表里积累了大量一次性会话（浏览器测试留下的 HeadlessChrome 记录、过期的已撤销会话）。
+
+1. 先手工清理：19 条 → 12 条（删掉 7 条：撤销超过 1 天或来自无头浏览器的会话）。
+2. 新增 `CronJob auth-housekeeping`（每周日 04:47）：
+   - `sessions`：撤销超过 7 天，或 90 天无活动
+   - `oauth_grants`：撤销超过 90 天
+   - `audit_logs`：超过 365 天（保留一年）
+3. 首次运行输出：
+
+```
+DELETE 0
+sessions 12 · grants 0 · audit_logs 332
+```
+
+现在定时任务共 6 个：backup → cert-renew → restore-drill → sweep → cert-check → housekeeping。
