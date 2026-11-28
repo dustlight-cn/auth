@@ -73,7 +73,7 @@ async function load() {
   try {
     Object.assign(form, await get<Settings>("/v2/admin/settings"));
     await loadPublicConfig();
-    iconUrl.value = publicConfig.site_icon ? `${publicConfig.site_icon}?v=${iconVersion.value}` : "";
+    iconUrl.value = publicConfig.site_icon;
     loaded.value = true;
   } catch (error) {
     showError(error);
@@ -100,9 +100,8 @@ async function onIcon(event: Event) {
   if (!file) return;
   try {
     await upload("/v2/admin/site-icon", file);
-    await loadPublicConfig();
-    iconVersion.value = Date.now();
-    iconUrl.value = `${publicConfig.site_icon}?v=${iconVersion.value}`;
+    await loadPublicConfig(true);
+    iconUrl.value = publicConfig.site_icon;
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
     showError(error);
@@ -113,7 +112,7 @@ async function removeIcon() {
   try {
     await del("/v2/admin/site-icon");
     iconUrl.value = "";
-    await loadPublicConfig();
+    await loadPublicConfig(true);
   } catch (error) {
     showError(error);
   }

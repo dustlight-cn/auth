@@ -35,7 +35,7 @@ pub async fn get_site_icon(State(state): State<SharedState>) -> Result<Response>
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, crate::storage::mime_for_key(&key)),
-            (header::CACHE_CONTROL, "public, max-age=300"),
+            (header::CACHE_CONTROL, "no-cache, max-age=0"),
         ],
         bytes,
     )

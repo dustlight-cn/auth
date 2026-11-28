@@ -35,7 +35,8 @@ export const publicConfig = reactive({
   allow_registration: true,
 });
 
-export async function loadPublicConfig() {
+export async function loadPublicConfig(force = false) {
+  if (publicConfig.loaded && !force) return;
   try {
     const config = await get<{
       site_name?: string;
@@ -44,7 +45,7 @@ export async function loadPublicConfig() {
       allow_registration: boolean;
     }>("/v2/auth/config");
     publicConfig.site_name = config.site_name || publicConfig.site_name;
-    publicConfig.site_icon = config.site_icon || "";
+    publicConfig.site_icon = config.site_icon ? `${config.site_icon}?v=${Date.now()}` : "";
     applyBranding();
     publicConfig.captcha_enabled = config.captcha_enabled;
     publicConfig.allow_registration = config.allow_registration;
@@ -81,7 +82,7 @@ export function applyBranding() {
     link.rel = "icon";
     document.head.appendChild(link);
   }
-  link.href = `${publicConfig.site_icon}?v=${Date.now()}`;
+  link.href = publicConfig.site_icon;
 }
 
 export function isSignedIn(): boolean {
