@@ -28,7 +28,15 @@ run password_reset "$BASE"
 run oidc_conformance "$BASE"
 run phone "$BASE"
 
-captcha_on=$(curl -s --max-time 10 "$CAPTCHA/v2/auth/config" | grep -c '"captcha_enabled":true' || true)
+captcha_on=$(python3 - "$CAPTCHA" <<'PY'
+import json, sys, urllib.request
+try:
+    with urllib.request.urlopen(sys.argv[1] + "/v2/auth/config", timeout=10) as r:
+        print(1 if json.load(r).get("captcha_enabled") else 0)
+except Exception:
+    print(0)
+PY
+)
 if [ "${captcha_on:-0}" -ge 1 ]; then
     run captcha "$BASE" "$CAPTCHA"
 else
