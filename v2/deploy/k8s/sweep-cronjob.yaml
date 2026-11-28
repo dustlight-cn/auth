@@ -1,0 +1,28 @@
+# Nightly API sweep: runs the same suites as v2/server/tests/sweep.sh inside the cluster.
+# A failing Job is the alerting surface: it means a functional regression in the deployed service.
+#
+# Image: built from v2/server/tests/Dockerfile (python:3.11-slim + cryptography + the suites),
+# imported into k3s as auth/tests:v2-dev. Rebuild it whenever the tests change.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-sweep, namespace: dustlight}
+spec:
+  schedule: "37 5 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: sweep
+              image: auth/tests:v2-dev
+              imagePullPolicy: Never
+              env:
+                - {name: API_BASE, value: "http://auth-v2-test.dustlight.svc.cluster.local:8080"}
+                - {name: API_CAPTCHA_BASE, value: "http://auth-v2-captcha.dustlight.svc.cluster.local:8080"}
+              args: ["$(API_BASE)", "$(API_CAPTCHA_BASE)"]

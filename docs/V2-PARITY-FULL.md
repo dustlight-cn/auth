@@ -121,3 +121,13 @@ kubectl -n dustlight exec -it deploy/auth-v2-auth-postgres -- \
 **恢复演练结果**（2026-11-28）：最新备份成功恢复到临时库，行数可查，演练通过。
 
 集群里没有 Prometheus，所以"告警"以 Job 失败的形式暴露；要接告警平台，监听这两个 CronJob 的 Job 状态即可。
+## 定时功能巡检
+
+`CronJob auth-sweep`（每日 05:37）在集群内跑完整套件（镜像 `auth/tests:v2-dev`，由 `v2/server/tests/Dockerfile` 构建）：
+
+```
+smoke 40 · admin_files 21 · settings 16 · password_reset 13 · oidc 36 · phone 8 · captcha 12
+SWEEP: all suites passed
+```
+
+失败即 Job 失败（`backoffLimit: 0`，不重试掩盖问题），和 `auth-cert-check` 一起构成"失败可见"的巡检面。
