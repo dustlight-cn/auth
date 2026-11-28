@@ -39,6 +39,21 @@ where
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         use axum::extract::rejection::JsonRejection;
+        // reject oversized bodies before buffering them, with the project envelope
+        const MAX_BODY: usize = 2 * 1024 * 1024;
+        if let Some(length) = req
+            .headers()
+            .get(axum::http::header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<usize>().ok())
+        {
+            if length > MAX_BODY {
+                return Err(ApiError::payload_too_large(format!(
+                    "request body exceeds {} bytes",
+                    MAX_BODY
+                )));
+            }
+        }
         match axum::Json::<T>::from_request(req, state).await {
             Ok(axum::Json(value)) => Ok(AppJson(value)),
             Err(rejection) => {
@@ -108,7 +123,7 @@ impl FromRequest<SharedState> for Params {
 }
 
 async fn method_not_allowed() -> impl IntoResponse {
-    ApiError::details(code::INPUT_INVALID, "method not allowed")
+    ApiError::method_not_allowed()
 }
 
 async fn not_found() -> impl IntoResponse {

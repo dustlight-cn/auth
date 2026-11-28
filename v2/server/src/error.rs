@@ -221,6 +221,21 @@ impl ApiError {
         }
     }
 
+    pub fn method_not_allowed() -> Self {
+        Self {
+            status_override: Some(405),
+            ..Self::details(code::INPUT_INVALID, "method not allowed")
+        }
+    }
+
+    /// Requests whose JSON body exceeds the configured limit.
+    pub fn payload_too_large(details: impl Into<String>) -> Self {
+        Self {
+            status_override: Some(413),
+            ..Self::details(code::INPUT_INVALID, details)
+        }
+    }
+
     /// HTTP status derived from the error code, mirroring `ExceptionController#onErrorException`.
     pub fn status(&self) -> StatusCode {
         if let Some(s) = self.status_override {

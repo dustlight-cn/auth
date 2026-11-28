@@ -515,3 +515,23 @@ filter 200 action=user.logout 只返回该动作
 ```
 
 同时确认审计日志只有平台管理员可读（`authorization` 套件断言普通用户 403、无 token 401）。
+## 二十九、错误响应统一（第二十六轮）
+
+对畸形请求做了一轮探测，发现两个偏离项目错误信封的地方：
+
+| 场景 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 方法不属于该路径（如 `DELETE /v2/auth/login`） | 400 + code 1000 | **405** + 同一 JSON 信封 |
+| 超大 JSON 请求体（≥2 MB） | 连接被直接断开 | **413** + `{"message":"Input invalid","code":1000,"details":"request body exceeds 2097152 bytes"}` |
+
+其余畸形请求本来就正确：非法 JSON → 400、错误 Content-Type → 400、坏令牌 → 401、未知路径 → 404，全部是 JSON 信封。
+
+新增 `tests/errors.py`（7 项，含用原始 socket 验证 413），并入 sweep：
+
+```
+invalid JSON 400 · wrong content type 400 · bad bearer 401
+wrong method 405 · unknown path 404 · unauthenticated write 401
+3 MB body → 413 Payload Too Large
+errors: pass=7 fail=0
+sweep: 12 套件 210 项全绿
+```
