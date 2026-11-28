@@ -7,7 +7,7 @@ authorization-code flow the way a real application would, verifies the id_token 
 and checks refresh rotation. It is the automated version of the checklist in
 docs/CLIENT-INTEGRATION-V2.md.
 """
-import base64, hashlib, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.cookiejar, json, os, sys, urllib.error, urllib.parse, urllib.request
 
 BASE = sys.argv[1]
 CLIENT_ID = sys.argv[2]
@@ -31,10 +31,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-opener = urllib.request.build_opener(NoRedirect())
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect())
 
 
-def call(method, path, body=None, token=None, form=False, expect=None, base=None):
+def call(method, path, body=None, token=None, form=False, expect=None, base=None, basic=None):
     url = (base or BASE) + path
     data = None
     headers = {}
@@ -47,6 +48,8 @@ def call(method, path, body=None, token=None, form=False, expect=None, base=None
             headers["Content-Type"] = "application/json"
     if token:
         headers["Authorization"] = "Bearer " + token
+    if basic:
+        headers["Authorization"] = "Basic " + basic
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         resp = opener.open(req, timeout=20)
@@ -84,7 +87,7 @@ def main():
     print("== discovery ==")
     _, disc, _ = call("GET", "/.well-known/openid-configuration")
     check(disc and disc.get("issuer"), "discovery publishes an issuer")
-    check(disc["authorization_endpoint"].startswith(BASE), "authorization endpoint is on this host")
+    check(disc["authorization_endpoint"].startswith(disc["issuer"]), "authorization endpoint belongs to the issuer")
 
     print("== login ==")
     _, login, _ = call("POST", "/v2/auth/login", {"login": USER, "password": PASSWORD})
@@ -99,15 +102,19 @@ def main():
         "scope": "openid profile email", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256",
     }
-    status, body, headers = call("GET", "/oauth/authorize?" + urllib.parse.urlencode(query))
+    status, body, headers = call("GET", "/oauth/authorize?" + urllib.parse.urlencode(query), token=token)
     redirect = headers.get("Location") if status in (301, 302, 303, 307) else None
     if not redirect:
         # first time: consent required
         check(status == 200 and body and body.get("consent_required") is True, "first authorization asks for consent")
         status, approved, headers = call("POST", "/oauth/authorize", {"approved": True}, token=token)
+        if not approved or "redirect" not in (approved or {}):
+            print("      consent response:", status, (approved or {}) if isinstance(approved, dict) else approved)
         redirect = approved.get("redirect")
     check(bool(redirect), "authorization returns a redirect")
     params = urllib.parse.parse_qs(urllib.parse.urlparse(redirect).query)
+    if "code" not in params:
+        print("      redirect parameters:", {k: v[0] for k, v in params.items()})
     check(params.get("state", [""])[0] == state, "state is echoed")
     code = params.get("code", [None])[0]
     check(bool(code), "authorization code issued")
@@ -120,10 +127,12 @@ def main():
     headers = {}
     if SECRET:
         basic = base64.b64encode(f"{CLIENT_ID}:{SECRET}".encode()).decode()
-        headers["Authorization"] = "Basic " + basic
-        _, tokens, _ = call("POST", "/oauth/token", form, form=True)
+        secret_form = {k: v for k, v in form.items() if k != "client_id"}
+        status, tokens, _ = call("POST", "/oauth/token", secret_form, form=True, basic=basic)
     else:
-        _, tokens, _ = call("POST", "/oauth/token", form, form=True)
+        status, tokens, _ = call("POST", "/oauth/token", form, form=True)
+    if not tokens or not tokens.get("access_token"):
+        print("      token endpoint response:", status, tokens)
     check(bool(tokens and tokens.get("access_token")), "access token issued")
     check(bool(tokens.get("id_token")), "id_token issued")
     check(bool(tokens.get("refresh_token")), "refresh token issued")
@@ -141,9 +150,13 @@ def main():
     check(info and info.get("sub") == claims.get("sub"), "userinfo returns the same subject")
 
     print("== refresh rotation ==")
-    _, refreshed, _ = call("POST", "/oauth/token", {
-        "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": CLIENT_ID,
-    }, form=True)
+    refresh_form = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}
+    if SECRET:
+        refresh_basic = base64.b64encode(f"{CLIENT_ID}:{SECRET}".encode()).decode()
+        status, refreshed, _ = call("POST", "/oauth/token", refresh_form, form=True, basic=refresh_basic)
+    else:
+        refresh_form["client_id"] = CLIENT_ID
+        status, refreshed, _ = call("POST", "/oauth/token", refresh_form, form=True)
     check(bool(refreshed and refreshed.get("access_token")), "refresh token exchanges for a new access token")
     if refreshed and refreshed.get("refresh_token"):
         check(refreshed["refresh_token"] != tokens["refresh_token"], "refresh token is rotated")

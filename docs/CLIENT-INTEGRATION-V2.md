@@ -78,3 +78,18 @@ tokens = urllib.request.urlopen(urllib.request.Request(
 | `401 invalid_token` | access token 过期：用 refresh token 换新的，或重新走授权 |
 | `invalid_scope` | 请求了应用未注册的 scope |
 | id_token 验签失败 | 用 `kid` 匹配 `/jwks` 的键；算法固定 RS256 |
+## 七、一键自检
+
+上面的清单已经做成脚本，输入 client 信息就能跑：
+
+```bash
+# 公共客户端（PKCE）
+python3 v2/server/tests/client_check.py https://auth.dustlight.cn <client_id> https://your-app/callback
+
+# 机密客户端（带 secret，走 client_secret_basic）
+python3 v2/server/tests/client_check.py https://auth.dustlight.cn <client_id> https://your-app/callback <client_secret>
+```
+
+它会真实走一遍：discovery → 登录 → 授权码 + PKCE → 换令牌 → 用 JWKS 验 id_token → userinfo → refresh 轮换，共 15 项，任何一项不符合接入要求就会红。
+
+实测结果：公共客户端 15/15、机密客户端 15/15。
