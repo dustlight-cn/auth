@@ -153,13 +153,16 @@ pub async fn reset_password(
     let hash = authn::hash_password(&req.password)?;
     repo::update_user_password(&state.db, user.id, &hash).await?;
     state.store.del_key(format!("v2:pwreset:{email}")).await?;
-    // drop every browser session: a password reset logs everybody out
-    let _ = sqlx::query(
-        "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(user.id)
-    .execute(&state.db)
-    .await;
+    // drop every browser session: a password reset logs everybody out, including the
+    // access tokens still cached in Redis
+    if let Ok(revoked) = crate::repo::revoke_other_sessions(&state.db, user.id, None).await {
+        for sid in revoked {
+            let _ = state
+                .store
+                .mark_session_revoked(&sid.to_string(), 24 * 60 * 60 * 1000)
+                .await;
+        }
+    }
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),

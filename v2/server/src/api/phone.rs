@@ -156,6 +156,15 @@ pub async fn reset(
         .bind(&hash)
         .execute(&state.db)
         .await?;
+    // a password reset signs the user out everywhere
+    if let Ok(revoked) = repo::revoke_other_sessions(&state.db, user.id, None).await {
+        for sid in revoked {
+            let _ = state
+                .store
+                .mark_session_revoked(&sid.to_string(), 24 * 60 * 60 * 1000)
+                .await;
+        }
+    }
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),

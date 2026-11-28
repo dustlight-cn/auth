@@ -370,3 +370,21 @@ ok  the new password works
 ```
 
 集群内巡检：10 个套件 **190 项**全绿（40+21+16+13+36+8+6+21+17+12）。
+## 二十二、重置密码后的令牌失效（第十九轮）
+
+延续会话审计，发现两个遗漏：
+
+| 问题 | 修复 |
+| --- | --- |
+| 邮箱找回密码只更新数据库 `sessions.revoked_at`，Redis 里缓存的 access token 仍可用 15 分钟（上一轮修好了"显式撤销"，但找回流程走的是另一段 SQL） | 改用 `revoke_other_sessions` + 写入 Redis 撤销标记 |
+| 短信找回密码**完全没有**踢掉会话 | 同上 |
+
+验证（测试实例）：
+
+```
+登录 → 200
+找回并重置密码 → 200
+旧 token 再访问 → 401
+password_reset: pass=14 fail=0（新增 "reset signs out existing sessions"）
+sweep: 10 套件 191 项全绿
+```

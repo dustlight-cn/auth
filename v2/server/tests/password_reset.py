@@ -45,6 +45,8 @@ old_password = "OldTq7#vLm2pR"
 new_password = "Nw8$kLp3Qz"
 
 call("POST", "/v2/auth/register", body={"username": username, "password": old_password, "email": email}, expect=200)
+_status, _pre = call("POST", "/v2/auth/login", body={"login": username, "password": old_password}, expect=200)
+pre_token = _pre["access_token"]
 
 print("== forgot / reset ==")
 status, sent = call("POST", "/v2/auth/password/forgot", body={"email": email}, expect=200)
@@ -61,6 +63,8 @@ call("POST", "/v2/auth/password/reset", body={"email": email, "code": code, "pas
 check(True, "reset accepted")
 call("POST", "/v2/auth/login", body={"login": username, "password": old_password}, expect=401)
 check(True, "old password no longer works")
+call("GET", "/v2/me", token=pre_token, expect=401)
+check(True, "reset signs out existing sessions")
 status, login = call("POST", "/v2/auth/login", body={"login": username, "password": new_password}, expect=200)
 check(True, "new password works")
 token = login["access_token"]
