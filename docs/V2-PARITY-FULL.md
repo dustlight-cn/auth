@@ -144,3 +144,22 @@ curl -s -o /dev/null -w '%{http_code}\n' https://auth.dustlight.cn/v2/auth/confi
 curl -s https://auth.dustlight.cn/.well-known/openid-configuration | jq .issuer
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' https://auth.dustlight.cn/v2/site/icon
 ```
+## 八、备份加密并异地保存（第五轮）
+
+之前备份只在 node-3 的 `/var/lib/auth-backups`，节点故障即丢失。现在每天备份后**加密上传 COS**：
+
+| 步骤 | 实现 |
+| --- | --- |
+| 导出 | initContainer（postgres:17-alpine）`pg_dump -Fc` → 共享 emptyDir，同时保留本地 7 份 |
+| 加密 | AES-256-GCM，随机 12 字节 nonce 前置；密钥在 Secret `auth-backup-key`（32 字节） |
+| 上传 | 主容器（tests 镜像，含 cryptography）用 SigV4 PUT 到 `auth-backups/auth-YYYYmmdd-HHMM.dump.enc` |
+
+验证（真实跑通）：
+
+```
+job succeeded
+uploaded auth-backups/auth-20261128-1648.dump.enc (79166 bytes -> 79194 encrypted), status 200
+下载并解密：encrypted 79194 → decrypted 79166，magic = b'PGDMP' ✔
+```
+
+恢复流程：下载 `.enc` → AES-GCM 解密（nonce 为前 12 字节）→ `pg_restore -Fc`。

@@ -1,8 +1,9 @@
-# Nightly logical backup of the auth database (custom format, keeps 7 dumps on the node).
+# Nightly logical backup: dump to the node, then upload an AES-256-GCM encrypted copy to COS.
 #
 # Restore:
-#   kubectl -n dustlight exec -it deploy/auth-v2-auth-postgres -- \
-#     sh -c 'pg_restore -U auth -d auth_v2 --clean --if-exists /var/lib/auth-backups/auth-YYYYmmdd-HHMM.dump'
+#   python3 - <<'PY'   # or any AES-GCM tool with the key from the auth-backup-key secret
+#   ...
+#   gunzip / pg_restore with the decrypted dump
 apiVersion: batch/v1
 kind: CronJob
 metadata: {name: auth-backup, namespace: dustlight}
@@ -13,25 +14,52 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      backoffLimit: 1
       template:
         spec:
           restartPolicy: Never
           nodeSelector: {kubernetes.io/hostname: node-3}
-          containers:
-            - name: backup
+          initContainers:
+            - name: dump
               image: postgres:17-alpine
               command: ["/bin/sh", "-c"]
               args:
                 - |
                   set -e
                   stamp=$(date +%Y%m%d-%H%M)
-                  pg_dump -h auth-v2-auth-postgres -U auth -d auth_v2 -Fc -f /backups/auth-$stamp.dump
+                  pg_dump -h auth-v2-auth-postgres -U auth -d auth_v2 -Fc -f "/work/auth-$stamp.dump"
+                  cp "/work/auth-$stamp.dump" /backups/
                   ls -1t /backups/auth-*.dump | tail -n +8 | xargs -r rm -f
-                  ls -lh /backups | tail -5
+                  echo "dumped /work/auth-$stamp.dump"
               env:
                 - name: PGPASSWORD
                   valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
-              volumeMounts: [{name: backups, mountPath: /backups}]
+              volumeMounts:
+                - {name: work, mountPath: /work}
+                - {name: backups, mountPath: /backups}
+          containers:
+            - name: upload
+              image: auth/tests:v2-dev
+              imagePullPolicy: Never
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  file=$(ls -1t /work/auth-*.dump | head -n 1)
+                  python3 /tests/backup_upload.py "$file"
+              env:
+                - name: AUTH_BACKUP_KEY
+                  valueFrom: {secretKeyRef: {name: auth-backup-key, key: key}}
+                - {name: AUTH_S3_ENDPOINT, value: "https://cos.ap-guangzhou.myqcloud.com"}
+                - {name: AUTH_S3_REGION, value: "ap-guangzhou"}
+                - {name: AUTH_S3_BUCKET, value: "auth-1251585190"}
+                - {name: AUTH_S3_PREFIX, value: "auth-backups/"}
+                - name: AUTH_S3_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: cos-credentials, key: access-key}}
+                - name: AUTH_S3_SECRET_KEY
+                  valueFrom: {secretKeyRef: {name: cos-credentials, key: secret-key}}
+              volumeMounts: [{name: work, mountPath: /work}]
           volumes:
+            - {name: work, emptyDir: {}}
             - name: backups
               hostPath: {path: /var/lib/auth-backups, type: DirectoryOrCreate}
