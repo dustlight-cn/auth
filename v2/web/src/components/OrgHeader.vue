@@ -8,7 +8,7 @@
         <div class="org-item__logo">{{ (group?.name || "?").slice(0, 1).toUpperCase() }}</div>
         <div class="grow">
           <h1 class="page-title">{{ group?.name }}</h1>
-          <p class="page-subtitle">{{ group?.slug }} · {{ roleLabel }}</p>
+          <p class="page-subtitle">{{ roleLabel }}</p>
         </div>
       </div>
     </div>
