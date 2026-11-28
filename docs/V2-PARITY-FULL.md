@@ -535,3 +535,26 @@ wrong method 405 · unknown path 404 · unauthenticated write 401
 errors: pass=7 fail=0
 sweep: 12 套件 210 项全绿
 ```
+## 三十、凭证失效后必定回到登录页（第二十七轮）
+
+浏览器实测"会话被撤销后继续操作"的场景，发现界面只是显示空列表 + 错误提示，**没有跳到登录页**。两个原因：
+
+1. 服务端：refresh token 不检查会话状态。会话被撤销后，refresh 仍能换出新 access token（新令牌进 `load_principal` 又被 401），客户端于是"刷新成功但请求依旧 401"。
+2. 客户端：`api.ts` 只在**首次** 401 时触发 `unauthorizedHandler`；重试后的 401 被直接抛出，页面只显示错误。
+
+修复：
+
+| 位置 | 改动 |
+| --- | --- |
+| `oauth` refresh 分支 | 若 refresh token 所属会话已撤销 → 删除令牌并返回 400 `The session of this refresh token was revoked` |
+| `api.ts` | 重试请求若仍 401，同样触发 `unauthorizedHandler`（清理会话并跳转） |
+
+浏览器实测（root 登录 → 后台撤销该会话 → 打开受保护页面）：
+
+```
+GET /v2/admin/audit-logs → 401
+跳转 /login?reason=expired&redirect=%2Fadmin%2Faudit...
+页面提示"你的登录已过期，请重新登录后继续。"
+```
+
+`sessions` 套件新增断言（18 项）：撤销会话后其 refresh token 兑换被拒。

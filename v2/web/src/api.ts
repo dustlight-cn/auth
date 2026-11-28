@@ -171,7 +171,12 @@ async function request(method: string, path: string, body?: unknown, retry = tru
 
   if (response.status === 401 && retry && !isAuthFree(path)) {
     const refreshed = await refreshAccessToken();
-    if (refreshed) return request(method, path, body, false);
+    if (refreshed) {
+      const retried = await request(method, path, body, false);
+      // the refreshed token can be refused too (session revoked) - still end up on the login page
+      if (retried.status === 401) unauthorizedHandler?.();
+      return retried;
+    }
     unauthorizedHandler?.();
   }
   return response;

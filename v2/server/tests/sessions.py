@@ -104,6 +104,12 @@ def main():
     check(status in (200, 204), "logout succeeds")
     status, _ = call("GET", "/v2/me", token=second["access_token"])
     check(status == 401, f"access token is rejected after logout ({status})")
+    if CLIENT_ID and second.get("refresh_token"):
+        status, _ = call("POST", "/oauth/token", {
+            "grant_type": "refresh_token", "refresh_token": second["refresh_token"],
+            "client_id": CLIENT_ID,
+        }, form=True)
+        check(status >= 400, f"refresh token of a revoked session is refused ({status})")
 
     print("== revoke by id ==")
     status, body = call("GET", "/v2/me/sessions", token=active["access_token"])

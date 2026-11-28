@@ -844,6 +844,13 @@ pub async fn token_endpoint(
                     "Refresh token was issued to another client",
                 ));
             }
+            if let Some(session_id) = existing.session_id.as_deref() {
+                if state.store.is_session_revoked(session_id).await.unwrap_or(false) {
+                    let _ = state.store.remove_access(&existing.access_token).await;
+                    let _ = state.store.remove_refresh(&refresh).await;
+                    return Err(invalid_request("The session of this refresh token was revoked"));
+                }
+            }
             if existing.is_expired() {
                 let _ = state.store.remove_refresh(&refresh).await;
                 return Err(invalid_request("Refresh token expired"));
