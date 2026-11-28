@@ -261,3 +261,15 @@ users 55 · groups 109 · apps 110 · members 152（owner 109 + member 43）
 ```
 
 规则落定：**测试套件只允许跑测试实例**，生产只做只读检查（`SECURITY-REVIEW.md` 第十节已记录）。
+## 十六、字段级核对（第十三轮）
+
+| 字段 | v1 | v2 | 结论 |
+| --- | --- | --- | --- |
+| 密码哈希 | `$2a$10$` × 55 | `$2a$10$` × 55 | 格式一致，bcrypt 可直接校验 |
+| scope 关联 | 148 条 `client_scope`，55 个 client | `sum(cardinality-1)` = 148（已扣掉注入的 openid） | 完全一致 |
+| redirect_uris | 30 个 client 有值 | 30 个 app 有值 | 一致 |
+| client_secret 哈希 | 108 个 | 108 个 | 一致 |
+| email | 55/55 | 55/55 | 一致（root 已回填） |
+| 用户状态 | enabled=1 × 55 | status=0 × 55 | 一致 |
+
+至此数据层逐字段核对完成：用户、密码哈希、scope、回调地址、密钥、邮箱、状态全部对齐。
