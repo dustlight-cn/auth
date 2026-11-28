@@ -65,3 +65,16 @@
 1. 鐭俊楠岃瘉鐮侊紙鑵捐浜戯紝鍑嵁瑙?v1 ConfigMap锛?2. `apps.additional_information` 鍦?API 鍝嶅簲涓繑鍥烇紙鍒楀凡寤猴紝v1 鏃犳暟鎹級
 
 闄よ繖 5 椤瑰锛寁1 鐨勬瘡涓搷浣滃湪 v2 閮芥湁瀵瑰簲瀹炵幇鎴栧搴旂殑璁捐鏇夸唬锛圙roup 妯″瀷锛夈€
+
+---
+
+## 上线状态（dustlight 命名空间）
+
+| 项 | 状态 |
+| --- | --- |
+| 数据迁移 | 55 用户 / 109 组织 / 110 应用 / 103 成员 / 8 头像 / 10 应用图标 |
+| 测试 | smoke 40、admin_files 21、settings 16、password_reset 13、oidc 36、phone 8、captcha 12，共 146 项全绿（跑在 https://auth.dustlight.cn） |
+| 短信验证码 | POST /v2/auth/phone/{code,verify,reset}，腾讯云 TC3 签名，签名与模板沿用 v1 |
+| 应用附加信息 | apps.additional_information，已在应用响应中返回 |
+| 证书 | Let's Encrypt（lego 签发），到期 2027-02-26；续期 CronJob auth-cert-renew（每月 1 日 03:17，renew 后自动更新 Secret） |
+| 访问 | https://auth.dustlight.cn（严格 TLS 通过），OIDC issuer 同域名 |
