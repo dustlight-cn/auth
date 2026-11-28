@@ -199,3 +199,20 @@ offsite restore drill passed
 清单：`v2/deploy/k8s/restore-drill-offsite.yaml`（凭据全部来自 Secret，`DUMP_OBJECT` 可指定任意备份对象）。
 
 至此备份链路完整闭环：每日导出 → AES-256-GCM 加密 → 上传 COS → 可下载解密 → 可恢复到新库并核对行数。
+## 十一、自动恢复演练（第八轮）
+
+`CronJob auth-restore-drill`（每月 3 日 04:13）：从对象存储取**最新备份**，解密后恢复到临时库、核对行数、再删库。失败即 Job 失败，说明"备份已不可恢复"。
+
+备份作业同时上传一份固定指针 `auth-backups/latest.dump.enc`（因为 COS 凭据没有 ListBucket 权限，不能靠列举取最新）。
+
+实测：
+
+```
+Job succeeded
+downloaded auth-backups/latest.dump.enc: 79194 bytes, decrypted 79166 bytes
+restored into auth_restore_test
+users=91  apps=110  groups=109
+restore drill passed
+```
+
+现在 5 个定时任务：backup / restore-drill / cert-renew / cert-check / sweep。

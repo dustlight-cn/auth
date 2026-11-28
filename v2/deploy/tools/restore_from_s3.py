@@ -54,8 +54,56 @@ def download(obj: str) -> bytes:
         return response.read()
 
 
+def list_objects(prefix: str) -> list[tuple[str, str]]:
+    """Return (key, last_modified) for every object under prefix."""
+    import re
+    endpoint = os.environ["AUTH_S3_ENDPOINT"].rstrip("/")
+    host = urllib.parse.urlparse(endpoint).netloc
+    bucket = os.environ["AUTH_S3_BUCKET"]
+    region = os.environ["AUTH_S3_REGION"]
+    now = datetime.datetime.utcnow()
+    amz = now.strftime("%Y%m%dT%H%M%SZ")
+    date = now.strftime("%Y%m%d")
+    query = "&".join([
+        "list-type=2",
+        "prefix=" + urllib.parse.quote(prefix, safe=""),
+        "max-keys=100",
+    ])
+    ph = hashlib.sha256(b"").hexdigest()
+    headers = {"host": f"{bucket}.{host}", "x-amz-content-sha256": ph, "x-amz-date": amz}
+    signed = ";".join(sorted(headers))
+    ch = "".join(f"{k}:{headers[k]}\n" for k in sorted(headers))
+    cr = f"GET\n/\n{query}\n{ch}\n{signed}\n{ph}"
+    scope = f"{date}/{region}/s3/aws4_request"
+    sts = "AWS4-HMAC-SHA256\n" + amz + "\n" + scope + "\n" + hashlib.sha256(cr.encode()).hexdigest()
+    k = sign(("AWS4" + os.environ["AUTH_S3_SECRET_KEY"]).encode(), date)
+    k = sign(k, region)
+    k = sign(k, "s3")
+    k = sign(k, "aws4_request")
+    sig = hmac.new(k, sts.encode(), hashlib.sha256).hexdigest()
+    auth = (f"AWS4-HMAC-SHA256 Credential={os.environ['AUTH_S3_ACCESS_KEY']}/{scope}, "
+            f"SignedHeaders={signed}, Signature={sig}")
+    request = urllib.request.Request(
+        f"https://{bucket}.{host}/?{query}",
+        headers={"Host": headers["host"], "x-amz-content-sha256": ph,
+                 "x-amz-date": amz, "Authorization": auth},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        body = response.read().decode()
+    found = re.findall(r"<Key>([^<]+)</Key>\s*<LastModified>([^<]+)</LastModified>", body)
+    return [(k, m) for k, m in found]
+
+
 def main() -> int:
     obj, database = sys.argv[1], sys.argv[2]
+    if obj == "latest":
+        objects = list_objects("auth-backups/")
+        if not objects:
+            print("no backups found under auth-backups/")
+            return 3
+        objects.sort(key=lambda pair: pair[1])
+        obj = objects[-1][0]
+        print(f"latest backup: {obj}")
     blob = download(obj)
     key = bytes.fromhex(os.environ["AUTH_BACKUP_KEY"])
     plain = AESGCM(key).decrypt(blob[:12], blob[12:], None)

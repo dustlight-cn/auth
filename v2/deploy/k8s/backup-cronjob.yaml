@@ -46,7 +46,7 @@ spec:
                 - |
                   set -e
                   file=$(ls -1t /work/auth-*.dump | head -n 1)
-                  python3 /tests/backup_upload.py "$file"
+                  python3 /tests/backup_upload.py "$file" latest
               env:
                 - name: AUTH_BACKUP_KEY
                   valueFrom: {secretKeyRef: {name: auth-backup-key, key: key}}

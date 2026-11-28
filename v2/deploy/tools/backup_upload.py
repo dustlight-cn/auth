@@ -85,6 +85,16 @@ def main() -> int:
     name = os.path.basename(path) + ".enc"
     prefix = os.environ.get("AUTH_S3_PREFIX", "auth-backups/")
     object_key = prefix.rstrip("/") + "/" + name
+    if len(sys.argv) > 2 and sys.argv[2] == "latest":
+        latest_key = prefix.rstrip("/") + "/latest.dump.enc"
+        upload(
+            os.environ["AUTH_S3_ENDPOINT"],
+            os.environ["AUTH_S3_REGION"],
+            os.environ["AUTH_S3_BUCKET"],
+            latest_key,
+            nonce + ciphertext,
+        )
+        print(f"uploaded {latest_key}")
     status = upload(
         os.environ["AUTH_S3_ENDPOINT"],
         os.environ["AUTH_S3_REGION"],

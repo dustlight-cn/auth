@@ -1,0 +1,48 @@
+# Monthly restore drill: restores the newest encrypted backup into a scratch database and
+# checks the row counts. A failing Job means the backups can no longer be restored.
+#
+# The newest backup is also published as auth-backups/latest.dump.enc by the backup job, so no
+# bucket listing permission is needed.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-restore-drill, namespace: dustlight}
+spec:
+  schedule: "13 4 3 * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: restore
+              image: auth/tools:v2-dev
+              imagePullPolicy: Never
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  psql -d postgres -c "DROP DATABASE IF EXISTS auth_restore_test" >/dev/null
+                  psql -d postgres -c "CREATE DATABASE auth_restore_test OWNER auth" >/dev/null
+                  python3 /tools/restore_from_s3.py auth-backups/latest.dump.enc auth_restore_test
+                  psql -d auth_restore_test -t -A -c "SELECT 'users='||count(*) FROM users UNION ALL SELECT 'apps='||count(*) FROM apps UNION ALL SELECT 'groups='||count(*) FROM groups"
+                  psql -d postgres -c "DROP DATABASE auth_restore_test" >/dev/null
+                  echo "restore drill passed"
+              env:
+                - {name: PGHOST, value: "auth-v2-auth-postgres"}
+                - {name: PGUSER, value: "auth"}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
+                - name: AUTH_BACKUP_KEY
+                  valueFrom: {secretKeyRef: {name: auth-backup-key, key: key}}
+                - {name: AUTH_S3_ENDPOINT, value: "https://cos.ap-guangzhou.myqcloud.com"}
+                - {name: AUTH_S3_REGION, value: "ap-guangzhou"}
+                - {name: AUTH_S3_BUCKET, value: "auth-1251585190"}
+                - name: AUTH_S3_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: cos-credentials, key: access-key}}
+                - name: AUTH_S3_SECRET_KEY
+                  valueFrom: {secretKeyRef: {name: cos-credentials, key: secret-key}}
