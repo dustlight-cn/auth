@@ -84,7 +84,11 @@ pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
 }
 
 /// `GET /v2/auth/captcha`
-pub async fn issue(State(state): State<SharedState>) -> Result<Json<Value>> {
+pub async fn issue(
+    State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Value>> {
+    crate::throttle::hit_ip(&state, "captcha", &headers, 300, 60).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let code = random_code(4);
     state

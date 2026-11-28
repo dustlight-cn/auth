@@ -60,8 +60,10 @@ fn check_pattern(pattern: &str, value: &str, error: i32) -> Result<()> {
 /// `POST /v2/auth/register`
 pub async fn register(
     State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
     AppJson(req): AppJson<RegisterRequest>,
 ) -> Result<Json<Value>> {
+    crate::throttle::hit_ip(&state, "register", &headers, 30, 600).await?;
     // fresh read: registration switches and the password policy must apply on every replica
     let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
     if !settings.allow_registration {
@@ -308,8 +310,10 @@ pub async fn logout(State(state): State<SharedState>, principal: Principal) -> R
 /// v1 had one endpoint per field (`/v1/username/{u}`, `/v1/email/{e}`, `/v1/phone/{p}`).
 pub async fn available(
     State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
     axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>> {
+    crate::throttle::hit_ip(&state, "available", &headers, 120, 60).await?;
     let field = params.get("field").map(|v| v.as_str()).unwrap_or("");
     let value = params.get("value").map(|v| v.trim()).unwrap_or("");
     if value.is_empty() {

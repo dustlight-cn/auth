@@ -20,10 +20,11 @@ web:
     repository: auth/web
     tag: v2-dev
     pullPolicy: Never
+  # the console is only reachable through the ingress now (https://auth.dustlight.cn);
+  # a NodePort would bypass the proxy headers the rate limiter relies on
   service:
-    type: NodePort
+    type: ClusterIP
     port: 80
-    nodePort: 30704
 redis:
   image:
     repository: redis

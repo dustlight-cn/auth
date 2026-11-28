@@ -50,3 +50,25 @@ throttle: 第 11 次错误登录 → 429 code 9000
 | 巡检接入 | `sweep.sh` 加入 security，集群内 CronJob 同步更新镜像 | 8 个套件全绿：40+21+16+13+36+8+3+12 = **149 项**（https 上 154） |
 
 CSP 上线后控制台实测：登录页两个输入框、按钮、Google Sans 字体均正常，`/` 未登录时正确跳转 `/login`，无 CSP 违规。
+## 六、第三轮：关闭旁路 + 限流落地方式
+
+| 项目 | 处理 | 验证 |
+| --- | --- | --- |
+| **关闭 NodePort 30704** | 控制台只保留 ingress 入口（`web.service.type=ClusterIP`） | `http://192.168.199.97:30704` 已不通；`https://auth.dustlight.cn` 200 |
+| 注册 / 找回 / 可用性 / 验证码接口限流 | 新增 `throttle` 模块，按客户端地址计数（30 次/10 分钟、120 次/分钟、300 次/分钟） | 见下：默认不生效，需显式开启 |
+| 登录暴力破解 | 保持按**账号**限流（10 次/5 分钟），不依赖 IP | 生产实测：10×401 → 429 |
+| 真实客户端 IP | k3s traefik 目前把上游代理地址写进 `x-forwarded-for`（观测到 `10.42.2.x`，即集群内地址），首段不是真实用户 IP | 因此 IP 限流默认关闭，避免"一个桶限所有人"的误伤 |
+
+**要启用按 IP 限流**，需要先把真实 IP 透传进来，二选一：
+
+1. 在 traefik 上配置 `forwardedHeaders.trustedIPs` 信任入口 nginx，并通过 `--entrypoints.web.forwardedHeaders.insecure=false` 等参数让其解析真实 IP；
+2. 或在入口 nginx 上直接做限流（`limit_req_zone`），集群内部只保留按账号限流。
+
+配置好真实 IP 后，给服务加环境变量 `AUTH_TRUSTED_PROXY=1` 即可启用按 IP 的限流（代码已就绪）。
+
+实测：
+```
+注册接口（内部直连，未知来源）→ 不限流，避免误伤
+登录（按账号）→ 第 11 次 429
+sweep → 8 个套件全绿（149 项）
+```

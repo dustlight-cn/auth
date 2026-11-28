@@ -86,8 +86,10 @@ async fn rate_limit(state: &SharedState, key: &str) -> Result<()> {
 /// `POST /v2/auth/password/forgot` -- always answers `{sent: true}` so addresses cannot be probed.
 pub async fn forgot_password(
     State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
     AppJson(req): AppJson<EmailRequest>,
 ) -> Result<Json<Value>> {
+    crate::throttle::hit_ip(&state, "forgot", &headers, 30, 600).await?;
     let email = normalize(&req.email);
     check_email(&state, &email)?;
     let Some(_user) = repo::user_by_email(&state.db, &email).await? else {
