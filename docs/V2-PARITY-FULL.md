@@ -226,3 +226,20 @@ restore drill passed
 结果：**17 个文件，0 断链、0 缺失路径**。
 
 同时补上了 `v2/deploy/build-images.sh`（集群内 kaniko 构建 server/web 并导入 k3s 的封装，之前文档引用了它但文件不存在）。
+## 十三、巡检发现的路由缺口（第十轮）
+
+巡检时发现：`https://auth.dustlight.cn/readyz` 返回的是 **SPA 首页**，不是 `{"status":"ready"}`。
+
+原因：排查 ACME 时把 ingress 简化成了单条 `/` → 控制台，`/healthz`、`/readyz` 没有被 nginx 的反代规则覆盖，于是被 `try_files` 落到 `index.html`。之前只校验状态码 200，被 SPA 蒙混过关。
+
+修复：nginx 反代正则加入 `healthz$|readyz$`，重新构建 web 镜像。
+
+验证：
+
+```
+healthz 200   readyz 200（返回 {"status":"ready"}）
+jwks 200      config 200      discovery 200      index 200
+sweep: 8 套件全绿
+```
+
+教训：健康检查这类端点必须校验**响应体**，不能只看状态码。
