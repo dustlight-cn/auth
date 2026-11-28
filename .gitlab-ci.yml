@@ -92,9 +92,28 @@ deploy:dev:
     name: dev
   script:
     - mkdir -p ~/.kube && echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
-    - kubectl -n agent set image deploy/auth-server-v2 server="$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA"
-    - kubectl -n agent set image deploy/auth-web web="$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
-    - kubectl -n agent rollout status deploy/auth-server-v2 --timeout=180s
-    - kubectl -n agent rollout status deploy/auth-web --timeout=120s
+    # the dustlight release runs from the GitLab registry; the local k3s import path uses
+    # pullPolicy=Never, so a registry deployment must switch it back to IfNotPresent
+    - kubectl -n dustlight set image deploy/auth-v2-auth-server server="$SERVER_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - kubectl -n dustlight set image deploy/auth-v2-auth-web web="$WEB_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - kubectl -n dustlight patch deploy auth-v2-auth-server auth-v2-auth-web --type merge
+      -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","imagePullPolicy":"IfNotPresent"},{"name":"web","imagePullPolicy":"IfNotPresent"}]}}}}'
+    - kubectl -n dustlight rollout status deploy/auth-v2-auth-server --timeout=180s
+    - kubectl -n dustlight rollout status deploy/auth-v2-auth-web --timeout=180s
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# ------------------------------------------------------------------ api tests
+# Runs the full API sweep against a live deployment:
+#   API_BASE          e.g. https://auth.dustlight.cn   (required to enable the job)
+#   API_CAPTCHA_BASE  an instance with AUTH_CAPTCHA_ENABLED=1 for the captcha suite
+#                     (defaults to API_BASE, which skips the captcha suite)
+test:api:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - pip install --no-cache-dir cryptography
+  script:
+    - bash v2/server/tests/sweep.sh "$API_BASE" "${API_CAPTCHA_BASE:-$API_BASE}"
+  rules:
+    - if: $API_BASE
