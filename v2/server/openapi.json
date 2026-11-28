@@ -42,16 +42,74 @@
     {
       "name": "oidc",
       "description": "OpenID Connect 端点"
+    },
+    {
+      "name": "health",
+      "description": "Health checks"
+    },
+    {
+      "name": "docs",
+      "description": "API reference"
     }
   ],
   "paths": {
-    "/v2/auth/register": {
-      "post": {
+    "/.well-known/openid-configuration": {
+      "get": {
         "tags": [
-          "auth"
+          "oidc"
         ],
-        "summary": "注册（用户名 + 密码，可选邮箱）",
-        "operationId": "post_v2_auth_register",
+        "summary": "OpenID Connect Discovery",
+        "operationId": "get_well-known_openid-configuration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Liveness probe",
+        "tags": [
+          "health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Process is up"
+          }
+        }
+      }
+    },
+    "/jwks": {
+      "get": {
+        "tags": [
+          "oidc"
+        ],
+        "summary": "JWKS（RS256 公钥）",
+        "operationId": "get_jwks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/oauth/authorize": {
+      "get": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "授权端点：返回应用信息与是否需要用户同意（需用户令牌）",
+        "operationId": "get_oauth_authorize",
         "parameters": [],
         "responses": {
           "200": {
@@ -59,7 +117,35 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserEnvelope"
+                  "$ref": "#/components/schemas/AuthorizeResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "提交同意结果 `{approved: true}`（需要同意时返回的 Cookie）",
+        "operationId": "post_oauth_authorize",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveResponse"
                 }
               }
             }
@@ -73,11 +159,1023 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterRequest"
+                "$ref": "#/components/schemas/ApproveRequest"
               }
             }
           }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/oauth/introspect": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "令牌自省（RFC 7662）",
+        "operationId": "post_oauth_introspect",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Introspection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
+      }
+    },
+    "/oauth/logout": {
+      "get": {
+        "summary": "RP-initiated logout",
+        "tags": [
+          "oidc"
+        ],
+        "security": [],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "302": {
+            "description": "Redirect back to the client"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id_token_hint",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "post_logout_redirect_uri",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/oauth/revoke": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "撤销访问令牌或刷新令牌",
+        "operationId": "post_oauth_revoke",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "令牌端点：authorization_code / refresh_token / client_credentials",
+        "operationId": "post_oauth_token",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "summary": "Readiness probe (database and Redis)",
+        "tags": [
+          "health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Ready"
+          },
+          "503": {
+            "description": "A dependency is unavailable"
+          }
+        }
+      }
+    },
+    "/userinfo": {
+      "get": {
+        "tags": [
+          "oidc"
+        ],
+        "summary": "OpenID Connect UserInfo",
+        "operationId": "get_userinfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "平台管理员：审计日志",
+        "operationId": "get_v2_admin_audit-logs",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/admin/groups": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "平台管理员：全部组织",
+        "operationId": "get_v2_admin_groups",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/admin/settings": {
+      "patch": {
+        "summary": "Update the platform settings",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Error"
+          },
+          "400": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "get": {
+        "summary": "Read the platform settings",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Error"
+          },
+          "403": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v2/admin/site-icon": {
+      "delete": {
+        "summary": "Remove the site icon",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Error"
+          }
+        }
+      },
+      "put": {
+        "summary": "Upload the site icon (PNG/JPEG/WebP)",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Error"
+          },
+          "400": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v2/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "平台管理员：用户列表（`?q=` 搜索）",
+        "operationId": "get_v2_admin_users",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/admin/users/{uid}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "平台管理员：禁用 / 启用账号（不能禁用自己）",
+        "operationId": "patch_v2_admin_users_uid",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStatusRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/apps": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "我可见的应用（个人 + 组织的）",
+        "operationId": "get_v2_apps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "创建个人应用",
+        "operationId": "post_v2_apps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppWithSecret"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAppRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/apps/by-client-id/{client_id}": {
+      "get": {
+        "summary": "Look up an application by client id",
+        "tags": [
+          "apps"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Error"
+          },
+          "404": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ]
+      }
+    },
+    "/v2/apps/{aid}": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "应用详情",
+        "operationId": "get_v2_apps_aid",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "修改应用",
+        "operationId": "patch_v2_apps_aid",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "删除应用",
+        "operationId": "delete_v2_apps_aid",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/apps/{aid}/grants": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "授权过该应用的用户",
+        "operationId": "get_v2_apps_aid_grants",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppGrantList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/apps/{aid}/logo": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "应用图标",
+        "operationId": "get_v2_apps_aid_logo",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "上传应用图标（PNG/JPEG/WebP，≤2MiB）",
+        "operationId": "put_v2_apps_aid_logo",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/apps/{aid}/secret": {
+      "put": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "轮换客户端密钥（旧密钥立即失效）",
+        "operationId": "put_v2_apps_aid_secret",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSecret"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/auth/available": {
+      "get": {
+        "summary": "Check whether a username, email or phone is free",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "parameters": [
+          {
+            "name": "field",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "username",
+                "email",
+                "phone"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "value",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ]
+      }
+    },
+    "/v2/auth/captcha": {
+      "get": {
+        "summary": "Issue a captcha",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v2/auth/config": {
+      "get": {
+        "summary": "Public switches for the sign-in page",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v2/auth/email/code": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "向待验证邮箱发送验证码",
+        "operationId": "post_v2_auth_email_code",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/auth/email/verify": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "校验验证码并更新邮箱",
+        "operationId": "post_v2_auth_email_verify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/v2/auth/login": {
@@ -215,13 +1313,154 @@
         }
       }
     },
-    "/v2/auth/email/code": {
+    "/v2/auth/phone/code": {
+      "post": {
+        "summary": "Send an SMS code",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Error"
+          },
+          "429": {
+            "description": "Error"
+          },
+          "400": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "verify",
+                      "reset"
+                    ]
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "phone"
+                ]
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v2/auth/phone/reset": {
+      "post": {
+        "summary": "Reset the password with an SMS code",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "404": {
+            "description": "Error"
+          },
+          "400": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "phone",
+                  "code",
+                  "password"
+                ]
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v2/auth/phone/verify": {
+      "post": {
+        "summary": "Confirm a phone number",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Error"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "phone",
+                  "code"
+                ]
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/v2/auth/register": {
       "post": {
         "tags": [
           "auth"
         ],
-        "summary": "向待验证邮箱发送验证码",
-        "operationId": "post_v2_auth_email_code",
+        "summary": "注册（用户名 + 密码，可选邮箱）",
+        "operationId": "post_v2_auth_register",
         "parameters": [],
         "responses": {
           "200": {
@@ -229,7 +1468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SentResponse"
+                  "$ref": "#/components/schemas/UserEnvelope"
                 }
               }
             }
@@ -243,333 +1482,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmailRequest"
+                "$ref": "#/components/schemas/RegisterRequest"
               }
             }
           }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/auth/email/verify": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "校验验证码并更新邮箱",
-        "operationId": "post_v2_auth_email_verify",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/User"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodeRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me": {
-      "get": {
-        "tags": [
-          "me"
-        ],
-        "summary": "当前用户（含组织归属与平台管理员标记）",
-        "operationId": "get_v2_me",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/User"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "patch": {
-        "tags": [
-          "me"
-        ],
-        "summary": "修改显示名称 / 邮箱（改邮箱后需重新验证）",
-        "operationId": "patch_v2_me",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/User"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PatchMeRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/password": {
-      "put": {
-        "tags": [
-          "me"
-        ],
-        "summary": "修改密码",
-        "operationId": "put_v2_me_password",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePasswordRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/groups": {
-      "get": {
-        "tags": [
-          "me"
-        ],
-        "summary": "我加入的组织",
-        "operationId": "get_v2_me_groups",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/grants": {
-      "get": {
-        "tags": [
-          "me"
-        ],
-        "summary": "我授权过的应用",
-        "operationId": "get_v2_me_grants",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GrantList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/grants/{grant_id}": {
-      "delete": {
-        "tags": [
-          "me"
-        ],
-        "summary": "撤销某个应用的授权",
-        "operationId": "delete_v2_me_grants_grant_id",
-        "parameters": [
-          {
-            "name": "grant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/sessions": {
-      "get": {
-        "tags": [
-          "me"
-        ],
-        "summary": "我的登录会话",
-        "operationId": "get_v2_me_sessions",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/me/sessions/{sid}": {
-      "delete": {
-        "tags": [
-          "me"
-        ],
-        "summary": "下线某个会话",
-        "operationId": "delete_v2_me_sessions_sid",
-        "parameters": [
-          {
-            "name": "sid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
+        }
       }
     },
     "/v2/groups": {
@@ -763,6 +1680,92 @@
         ]
       }
     },
+    "/v2/groups/{gid}/apps": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "组织名下的应用",
+        "operationId": "get_v2_groups_gid_apps",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "在组织下创建应用（密钥只返回一次）",
+        "operationId": "post_v2_groups_gid_apps",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppWithSecret"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAppRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v2/groups/{gid}/members": {
       "get": {
         "tags": [
@@ -904,99 +1907,13 @@
         ]
       }
     },
-    "/v2/groups/{gid}/apps": {
+    "/v2/me": {
       "get": {
         "tags": [
-          "apps"
+          "me"
         ],
-        "summary": "组织名下的应用",
-        "operationId": "get_v2_groups_gid_apps",
-        "parameters": [
-          {
-            "name": "gid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "在组织下创建应用（密钥只返回一次）",
-        "operationId": "post_v2_groups_gid_apps",
-        "parameters": [
-          {
-            "name": "gid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppWithSecret"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAppRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/apps": {
-      "get": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "我可见的应用（个人 + 组织的）",
-        "operationId": "get_v2_apps",
+        "summary": "当前用户（含组织归属与平台管理员标记）",
+        "operationId": "get_v2_me",
         "parameters": [],
         "responses": {
           "200": {
@@ -1004,84 +1921,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AppList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "创建个人应用",
-        "operationId": "post_v2_apps",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppWithSecret"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAppRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/apps/{aid}": {
-      "get": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "应用详情",
-        "operationId": "get_v2_apps_aid",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/App"
+                  "$ref": "#/components/schemas/User"
                 }
               }
             }
@@ -1098,27 +1938,18 @@
       },
       "patch": {
         "tags": [
-          "apps"
+          "me"
         ],
-        "summary": "修改应用",
-        "operationId": "patch_v2_apps_aid",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "修改显示名称 / 邮箱（改邮箱后需重新验证）",
+        "operationId": "patch_v2_me",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/App"
+                  "$ref": "#/components/schemas/User"
                 }
               }
             }
@@ -1132,7 +1963,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateAppRequest"
+                "$ref": "#/components/schemas/PatchMeRequest"
               }
             }
           }
@@ -1142,16 +1973,48 @@
             "bearer": []
           }
         ]
-      },
+      }
+    },
+    "/v2/me/grants": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "我授权过的应用",
+        "operationId": "get_v2_me_grants",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/me/grants/{grant_id}": {
       "delete": {
         "tags": [
-          "apps"
+          "me"
         ],
-        "summary": "删除应用",
-        "operationId": "delete_v2_apps_aid",
+        "summary": "撤销某个应用的授权",
+        "operationId": "delete_v2_me_grants_grant_id",
         "parameters": [
           {
-            "name": "aid",
+            "name": "grant_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1181,30 +2044,21 @@
         ]
       }
     },
-    "/v2/apps/{aid}/secret": {
-      "put": {
+    "/v2/me/groups": {
+      "get": {
         "tags": [
-          "apps"
+          "me"
         ],
-        "summary": "轮换客户端密钥（旧密钥立即失效）",
-        "operationId": "put_v2_apps_aid_secret",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "我加入的组织",
+        "operationId": "get_v2_me_groups",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClientSecret"
+                  "$ref": "#/components/schemas/GroupList"
                 }
               }
             }
@@ -1220,87 +2074,14 @@
         ]
       }
     },
-    "/v2/apps/{aid}/grants": {
-      "get": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "授权过该应用的用户",
-        "operationId": "get_v2_apps_aid_grants",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppGrantList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/apps/{aid}/logo": {
-      "get": {
-        "tags": [
-          "files"
-        ],
-        "summary": "应用图标",
-        "operationId": "get_v2_apps_aid_logo",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
+    "/v2/me/password": {
       "put": {
         "tags": [
-          "files"
+          "me"
         ],
-        "summary": "上传应用图标（PNG/JPEG/WebP，≤2MiB）",
-        "operationId": "put_v2_apps_aid_logo",
-        "parameters": [
-          {
-            "name": "aid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "修改密码",
+        "operationId": "put_v2_me_password",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -1319,22 +2100,9 @@
         "requestBody": {
           "required": true,
           "content": {
-            "image/png": {
+            "application/json": {
               "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            },
-            "image/jpeg": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            },
-            "image/webp": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
+                "$ref": "#/components/schemas/ChangePasswordRequest"
               }
             }
           }
@@ -1342,6 +2110,156 @@
         "security": [
           {
             "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/me/sessions": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "我的登录会话",
+        "operationId": "get_v2_me_sessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/me/sessions/{sid}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "下线某个会话",
+        "operationId": "delete_v2_me_sessions_sid",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v2/openapi.json": {
+      "get": {
+        "summary": "This document",
+        "tags": [
+          "docs"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v2/site/icon": {
+      "get": {
+        "summary": "Serve the site icon",
+        "tags": [
+          "admin"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": "Image bytes"
+          },
+          "404": {
+            "description": "No icon configured"
+          }
+        }
+      }
+    },
+    "/v2/users/{uid}": {
+      "get": {
+        "summary": "Public profile of a user",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Error"
+          },
+          "404": {
+            "description": "Error"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
           }
         ]
       }
@@ -1468,394 +2386,6 @@
             "bearer": []
           }
         ]
-      }
-    },
-    "/v2/admin/users": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "平台管理员：用户列表（`?q=` 搜索）",
-        "operationId": "get_v2_admin_users",
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 50
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/admin/users/{uid}": {
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "平台管理员：禁用 / 启用账号（不能禁用自己）",
-        "operationId": "patch_v2_admin_users_uid",
-        "parameters": [
-          {
-            "name": "uid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetStatusRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/admin/groups": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "平台管理员：全部组织",
-        "operationId": "get_v2_admin_groups",
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GroupList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/v2/admin/audit-logs": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "平台管理员：审计日志",
-        "operationId": "get_v2_admin_audit-logs",
-        "parameters": [
-          {
-            "name": "action",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "group_id",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 100
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditList"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/oauth/authorize": {
-      "get": {
-        "tags": [
-          "oauth"
-        ],
-        "summary": "授权端点：返回应用信息与是否需要用户同意（需用户令牌）",
-        "operationId": "get_oauth_authorize",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizeResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "oauth"
-        ],
-        "summary": "提交同意结果 `{approved: true}`（需要同意时返回的 Cookie）",
-        "operationId": "post_oauth_authorize",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApproveResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/oauth/token": {
-      "post": {
-        "tags": [
-          "oauth"
-        ],
-        "summary": "令牌端点：authorization_code / refresh_token / client_credentials",
-        "operationId": "post_oauth_token",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/oauth/revoke": {
-      "post": {
-        "tags": [
-          "oauth"
-        ],
-        "summary": "撤销访问令牌或刷新令牌",
-        "operationId": "post_oauth_revoke",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/oauth/introspect": {
-      "post": {
-        "tags": [
-          "oauth"
-        ],
-        "summary": "令牌自省（RFC 7662）",
-        "operationId": "post_oauth_introspect",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Introspection"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/userinfo": {
-      "get": {
-        "tags": [
-          "oidc"
-        ],
-        "summary": "OpenID Connect UserInfo",
-        "operationId": "get_userinfo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserInfo"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/jwks": {
-      "get": {
-        "tags": [
-          "oidc"
-        ],
-        "summary": "JWKS（RS256 公钥）",
-        "operationId": "get_jwks",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/.well-known/openid-configuration": {
-      "get": {
-        "tags": [
-          "oidc"
-        ],
-        "summary": "OpenID Connect Discovery",
-        "operationId": "get_well-known_openid-configuration",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
       }
     }
   },

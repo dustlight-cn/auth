@@ -273,3 +273,23 @@ users 55 · groups 109 · apps 110 · members 152（owner 109 + member 43）
 | 用户状态 | enabled=1 × 55 | status=0 × 55 | 一致 |
 
 至此数据层逐字段核对完成：用户、密码哈希、scope、回调地址、密钥、邮箱、状态全部对齐。
+## 十七、OpenAPI 与实现对齐（第十四轮）
+
+比对 `src/api/mod.rs` 的路由与 `openapi.json`：实现有 **51** 条路由，规格只写了 36 条，**15 条新接口缺失**——控制台「API 文档」页也就看不到。
+
+已补齐：
+
+```
+/healthz  /readyz
+/v2/auth/config  /v2/auth/captcha  /v2/auth/available
+/v2/auth/phone/code  /v2/auth/phone/verify  /v2/auth/phone/reset
+/v2/users/{uid}  /v2/apps/by-client-id/{client_id}
+/v2/admin/settings  /v2/admin/site-icon  /v2/site/icon
+/v2/openapi.json  /oauth/logout
+```
+
+并新增 `health`、`docs` 两个 tag。
+
+验证：`GET https://auth.dustlight.cn/v2/openapi.json` 现在返回 51 条路径；控制台 `/docs` 页面实际渲染出 `/healthz`、`/readyz`、`/v2/auth/phone/code`、`/v2/users/...`。
+
+代码质量同时收尾：`cargo fmt`、`cargo clippy --all-targets` 零告警、13 个单测全过（顺手修正了一个与 RFC 6749 不一致的断言）。
