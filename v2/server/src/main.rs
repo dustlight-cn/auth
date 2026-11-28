@@ -24,6 +24,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    auth_server::settings::spawn_refresh(state.clone(), std::time::Duration::from_secs(1));
     let app = api::router(state);
     let addr = format!("{host}:{port}");
     let listener = match tokio::net::TcpListener::bind(&addr).await {

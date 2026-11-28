@@ -99,3 +99,18 @@ pub const WRITABLE_KEYS: &[&str] = &[
     "captcha_enabled",
     "password_min_length",
 ];
+
+/// Reload the runtime settings from the database every few seconds. A PATCH updates the
+/// pod that served it immediately; this keeps the other replicas in sync (site name, icon,
+/// registration switches and captcha gating are all read from this cache).
+pub fn spawn_refresh(state: crate::state::SharedState, every: std::time::Duration) {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(every);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let fresh = Settings::load(&state.db, &state.cfg).await;
+            *state.settings.write().await = fresh;
+        }
+    });
+}

@@ -62,7 +62,8 @@ pub async fn register(
     State(state): State<SharedState>,
     AppJson(req): AppJson<RegisterRequest>,
 ) -> Result<Json<Value>> {
-    let settings = state.settings.read().await.clone();
+    // fresh read: registration switches and the password policy must apply on every replica
+    let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
     if !settings.allow_registration {
         return Err(ApiError::access_denied("Self registration is disabled"));
     }

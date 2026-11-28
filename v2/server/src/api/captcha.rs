@@ -69,7 +69,9 @@ fn render_svg(code: &str) -> String {
 
 /// `GET /v2/auth/config` -- public switches the console needs before signing in.
 pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
-    let settings = state.settings.read().await.clone();
+    // read fresh from the database: with several replicas a PATCH only updates the pod that
+    // served it, and the console expects the new name immediately
+    let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
     Json(json!({
         "site_name": settings.site_name,
         "site_icon": settings.site_icon.as_ref().map(|_| "/v2/site/icon".to_string()),
