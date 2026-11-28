@@ -294,6 +294,17 @@ pub async fn login(
 
 /// `POST /v2/auth/logout`
 pub async fn logout(State(state): State<SharedState>, principal: Principal) -> Result<Json<Value>> {
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "user.logout",
+        Some("user"),
+        principal.user_id(),
+        None,
+        None,
+    )
+    .await;
     if let Some(session_id) = principal.token.session_id.as_ref() {
         if let Ok(uuid) = uuid::Uuid::parse_str(session_id) {
             let _ = repo::revoke_session(&state.db, uuid, principal.user_id().unwrap_or_default())

@@ -468,3 +468,27 @@ sweep: 11 套件 203 项全绿
 ```
 
 `/v2/me` 会经过 Redis（访问令牌 + 撤销集合）、Postgres（用户、管理员判定）与 JWT 校验，p95 仍低于 6ms；并发测试的数值更多受 Python 客户端线程限制，不代表服务端瓶颈。
+## 二十七、审计日志补全（第二十四轮）
+
+对照"应该被审计的动作"和数据库里实际出现的 action，发现 7 个关键动作没有埋点：
+
+| 补充的 action | 触发点 |
+| --- | --- |
+| `user.logout` | 控制台注销 |
+| `grant.revoked` | 用户撤销应用授权 |
+| `app.updated` / `app.deleted` | 应用修改 / 删除 |
+| `group.updated` / `group.deleted` / `group.member_removed` | 组织修改 / 删除 / 移除成员 |
+
+实测（测试实例，逐条触发后查 `audit_logs`）：
+
+```
+user.logout          2
+grant.revoked        1
+app.updated          1
+app.deleted          4
+group.updated        1
+group.deleted        1
+group.member_removed 1
+```
+
+现在 `audit_logs` 覆盖：登录/登录失败/注册/注销、改密/找回（邮箱+短信）、邮箱/手机验证、用户启用/禁用/删除、应用创建/修改/删除/密钥轮换、组织创建/修改/删除/成员增删、设置变更、授权撤销。

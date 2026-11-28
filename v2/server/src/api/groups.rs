@@ -143,6 +143,17 @@ pub async fn update_group(
         req.is_public,
     )
     .await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "group.updated",
+        Some("group"),
+        Some(gid),
+        None,
+        None,
+    )
+    .await;
     let group = repo::group_by_id(&state.db, gid)
         .await?
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
@@ -168,6 +179,17 @@ pub async fn delete_group(
         ));
     }
     repo::delete_group(&state.db, gid).await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "group.deleted",
+        Some("group"),
+        Some(gid),
+        None,
+        None,
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -244,5 +266,16 @@ pub async fn remove_member(
         ));
     }
     repo::remove_group_member(&state.db, gid, uid).await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "group.member_removed",
+        Some("group"),
+        Some(gid),
+        None,
+        None,
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
 }

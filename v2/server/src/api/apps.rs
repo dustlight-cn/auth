@@ -281,6 +281,17 @@ pub async fn update_app(
         status,
     )
     .await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "app.updated",
+        Some("app"),
+        Some(aid),
+        None,
+        None,
+    )
+    .await;
     let updated = repo::app_by_id(&state.db, aid)
         .await?
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
@@ -296,6 +307,17 @@ pub async fn delete_app(
 ) -> Result<Json<Value>> {
     authz::require_app_manage(&state.db, &principal, aid).await?;
     repo::delete_app(&state.db, aid).await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        principal.user_id(),
+        "app.deleted",
+        Some("app"),
+        Some(aid),
+        None,
+        None,
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
 }
 

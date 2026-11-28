@@ -179,6 +179,17 @@ pub async fn revoke_grant(
     }
     let app_id = rows.iter().find(|row| row.id == grant_id).map(|row| row.app_id);
     repo::revoke_grant(&state.db, grant_id).await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        Some(user.id),
+        "grant.revoked",
+        Some("grant"),
+        Some(grant_id),
+        None,
+        None,
+    )
+    .await;
     // revoking consent also ends the sessions that client opened for this user
     if let Some(app_id) = app_id {
         if let Ok(Some(app)) = repo::app_by_id(&state.db, app_id).await {
