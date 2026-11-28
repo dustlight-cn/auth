@@ -1,0 +1,37 @@
+# Nightly logical backup of the auth database (custom format, keeps 7 dumps on the node).
+#
+# Restore:
+#   kubectl -n dustlight exec -it deploy/auth-v2-auth-postgres -- \
+#     sh -c 'pg_restore -U auth -d auth_v2 --clean --if-exists /var/lib/auth-backups/auth-YYYYmmdd-HHMM.dump'
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-backup, namespace: dustlight}
+spec:
+  schedule: "23 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: backup
+              image: postgres:17-alpine
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  stamp=$(date +%Y%m%d-%H%M)
+                  pg_dump -h auth-v2-auth-postgres -U auth -d auth_v2 -Fc -f /backups/auth-$stamp.dump
+                  ls -1t /backups/auth-*.dump | tail -n +8 | xargs -r rm -f
+                  ls -lh /backups | tail -5
+              env:
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
+              volumeMounts: [{name: backups, mountPath: /backups}]
+          volumes:
+            - name: backups
+              hostPath: {path: /var/lib/auth-backups, type: DirectoryOrCreate}

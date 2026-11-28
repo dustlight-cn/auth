@@ -95,3 +95,17 @@ python3 v2/server/tests/captcha.py http://auth-v2-test.dustlight.svc.cluster.loc
 ```
 
 结果：smoke 40、admin_files 21、settings 16、password_reset 13、oidc 36、phone 8、captcha 12 = 146 项全绿。
+## 备份
+
+`CronJob auth-backup` 每天 02:23 对 `auth_v2` 做逻辑备份（custom format），保留 7 份，落在节点 `/var/lib/auth-backups`：
+
+```bash
+# 手动触发一次
+kubectl -n dustlight create job --from=cronjob/auth-backup auth-backup-manual
+
+# 恢复
+kubectl -n dustlight exec -it deploy/auth-v2-auth-postgres -- \
+  sh -c 'pg_restore -U auth -d auth_v2 --clean --if-exists /var/lib/auth-backups/auth-YYYYmmdd-HHMM.dump'
+```
+
+首次备份已验证：`auth-20261128-1459.dump`（92 KB）。
