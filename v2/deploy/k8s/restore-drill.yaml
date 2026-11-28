@@ -1,0 +1,34 @@
+# Restore drill: restores the newest nightly dump into a scratch database, prints the row
+# counts and drops it again. Run it after changing the backup job:
+#   kubectl -n dustlight apply -f v2/deploy/k8s/restore-drill.yaml
+#   kubectl -n dustlight logs pod/auth-restore-test
+#   kubectl -n dustlight delete pod/auth-restore-test
+apiVersion: v1
+kind: Pod
+metadata: {name: auth-restore-test, namespace: dustlight}
+spec:
+  nodeSelector: {kubernetes.io/hostname: node-3}
+  restartPolicy: Never
+  containers:
+    - name: restore
+      image: postgres:17-alpine
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -e
+          DUMP=$(ls -1t /backups/auth-*.dump | head -n 1)
+          echo "restoring $DUMP"
+          psql -h auth-v2-auth-postgres -U auth -d postgres -c "DROP DATABASE IF EXISTS auth_restore_test" >/dev/null
+          psql -h auth-v2-auth-postgres -U auth -d postgres -c "CREATE DATABASE auth_restore_test OWNER auth" >/dev/null
+          pg_restore -h auth-v2-auth-postgres -U auth -d auth_restore_test --no-owner --no-privileges "$DUMP"
+          psql -h auth-v2-auth-postgres -U auth -d auth_restore_test -t -A \
+            -c "SELECT 'users='||count(*) FROM users UNION ALL SELECT 'apps='||count(*) FROM apps UNION ALL SELECT 'groups='||count(*) FROM groups"
+          psql -h auth-v2-auth-postgres -U auth -d postgres -c "DROP DATABASE auth_restore_test" >/dev/null
+          echo "restore drill passed"
+      env:
+        - name: PGPASSWORD
+          valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
+      volumeMounts: [{name: backups, mountPath: /backups, readOnly: true}]
+  volumes:
+    - name: backups
+      hostPath: {path: /var/lib/auth-backups, type: Directory}

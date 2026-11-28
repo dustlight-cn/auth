@@ -1,0 +1,34 @@
+# Daily certificate expiry check for auth.dustlight.cn.
+#
+# Fails (and therefore shows up as a failed Job) when the certificate is within 14 days of
+# expiry, which means the monthly lego renewal did not happen. There is no Prometheus stack in
+# this cluster, so a failed Job is the alerting surface.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-cert-check, namespace: dustlight}
+spec:
+  schedule: "41 6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: check
+              image: rust:1-bookworm
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  host=auth.dustlight.cn
+                  exp=$(curl -sv "https://$host" 2>&1 | sed -n 's/.*expire date: //p' | head -n1)
+                  [ -n "$exp" ] || { echo "cannot read certificate"; exit 1; }
+                  exp_epoch=$(date -d "$exp" +%s)
+                  now=$(date +%s)
+                  days=$(( (exp_epoch - now) / 86400 ))
+                  echo "certificate for $host expires in $days days ($exp)"
+                  [ "$days" -gt 14 ] || { echo "certificate expires in $days days: renewal is broken"; exit 1; }

@@ -109,3 +109,15 @@ kubectl -n dustlight exec -it deploy/auth-v2-auth-postgres -- \
 ```
 
 首次备份已验证：`auth-20261128-1459.dump`（92 KB）。
+## 运维作业（dustlight）
+
+| 作业 | 频率 | 作用 |
+| --- | --- | --- |
+| `auth-backup` | 每日 02:23 | `pg_dump -Fc` 到节点 `/var/lib/auth-backups`，保留 7 份 |
+| `auth-restore-test`（手动 Pod） | 按需 | 把最新备份恢复到 `auth_restore_test` 并核对行数，演练后自动删除 |
+| `auth-cert-renew` | 每月 1 日 03:17 | lego renew，更新 `auth-dustlight-tls` Secret |
+| `auth-cert-check` | 每日 06:41 | 读取线上证书到期时间，剩余 < 14 天则 Job 失败（告警面） |
+
+**恢复演练结果**（2026-11-28）：最新备份成功恢复到临时库，行数可查，演练通过。
+
+集群里没有 Prometheus，所以"告警"以 Job 失败的形式暴露；要接告警平台，监听这两个 CronJob 的 Job 状态即可。
