@@ -432,3 +432,24 @@ sweep: 11 套件 201 项全绿
 ```
 
 现在"退出登录"在三种入口（控制台注销、撤销会话、RP 发起注销）语义一致：令牌立即失效。
+## 二十五、撤销授权即断开应用（第二十二轮）
+
+继续查"两套状态"的漏网之鱼，这次是**用户撤销应用授权**：
+
+> `DELETE /v2/me/grants/{id}` 只把 `oauth_grants.revoked_at` 置位。应用手里的 refresh token 仍可继续兑换新令牌，已发出的 access token 也照旧可用——"移除授权"等于没移除。
+
+修复：
+
+| 位置 | 改动 |
+| --- | --- |
+| `revoke_grant` 处理 | 撤销授权后，撤销该用户在该 client 下的所有会话，并写 Redis 撤销标记 |
+| refresh 流程 | 兑换 refresh token 时若其 `grant_id` 已撤销，删除令牌并返回 400 `The user revoked this client` |
+
+验证（`smoke.py` 新增两条断言，42 项）：
+
+```
+ok  grant revoked
+ok  consent revocation stops the refresh token
+ok  consent revocation ends the client session
+sweep: 11 套件 203 项全绿
+```

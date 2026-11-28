@@ -261,9 +261,24 @@ def main():
 
     grants = jget("/v2/me/grants", token=user_token)
     grant_id = next(g["id"] for g in grants if g["client_id"] == client_id)
+    # get a fresh pair before revoking consent, so the effect can be observed
+    _, consent_location = oauth_get({
+        "client_id": client_id, "response_type": "code", "redirect_uri": redirect_uri,
+        "scope": "openid profile", "code_challenge": challenge, "code_challenge_method": "S256",
+    }, user_token)
+    consent_code = urllib.parse.parse_qs(urllib.parse.urlparse(consent_location).query)["code"][0]
+    fresh = form("/oauth/token", {
+        "grant_type": "authorization_code", "code": consent_code,
+        "redirect_uri": redirect_uri, "code_verifier": verifier,
+    }, basic="%s:%s" % (client_id, client_secret))
     call("DELETE", "/v2/me/grants/%s" % grant_id, token=user_token, expect=200)
     grants = jget("/v2/me/grants", token=user_token)
     check(not any(g["client_id"] == client_id for g in grants), "grant revoked")
+    form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": fresh["refresh_token"]},
+         basic="%s:%s" % (client_id, client_secret), expect=400)
+    check(True, "consent revocation stops the refresh token")
+    call("GET", "/userinfo", token=fresh["access_token"], expect=401)
+    check(True, "consent revocation ends the client session")
 
     # cleanup the application created by this run
     call("DELETE", "/v2/apps/%d" % aid, token=token)

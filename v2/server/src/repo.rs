@@ -841,6 +841,32 @@ pub async fn revoke_grant(db: &PgPool, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Whether a consent grant is still valid (used to cut off tokens after the user revokes it).
+pub async fn grant_is_active(db: &PgPool, id: i64) -> Result<bool> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM oauth_grants WHERE id = $1 AND revoked_at IS NULL")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
+    Ok(row.is_some())
+}
+
+/// Revoke every session of the user that belongs to `client_id`, returning the ids.
+pub async fn revoke_sessions_for_client(
+    db: &PgPool,
+    user_id: i64,
+    client_id: &str,
+) -> Result<Vec<uuid::Uuid>> {
+    let rows: Vec<(uuid::Uuid,)> = sqlx::query_as(
+        "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL RETURNING id",
+    )
+    .bind(user_id)
+    .bind(client_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
 pub async fn grants_for_user(db: &PgPool, user_id: i64) -> Result<Vec<GrantRow>> {
     Ok(sqlx::query_as::<_, GrantRow>(
         "SELECT id, user_id, app_id, scopes, created_at, last_used_at, revoked_at \

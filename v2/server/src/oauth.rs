@@ -848,6 +848,13 @@ pub async fn token_endpoint(
                 let _ = state.store.remove_refresh(&refresh).await;
                 return Err(invalid_request("Refresh token expired"));
             }
+            if let Some(grant_id) = existing.grant_id {
+                if !repo::grant_is_active(&state.db, grant_id).await? {
+                    let _ = state.store.remove_access(&existing.access_token).await;
+                    let _ = state.store.remove_refresh(&refresh).await;
+                    return Err(invalid_request("The user revoked this client"));
+                }
+            }
             let user_id = existing
                 .user_id
                 .ok_or_else(|| invalid_request("Refresh token has no user"))?;

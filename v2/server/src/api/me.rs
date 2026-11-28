@@ -177,7 +177,21 @@ pub async fn revoke_grant(
     if !rows.iter().any(|row| row.id == grant_id) {
         return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
     }
+    let app_id = rows.iter().find(|row| row.id == grant_id).map(|row| row.app_id);
     repo::revoke_grant(&state.db, grant_id).await?;
+    // revoking consent also ends the sessions that client opened for this user
+    if let Some(app_id) = app_id {
+        if let Ok(Some(app)) = repo::app_by_id(&state.db, app_id).await {
+            if let Ok(revoked) = repo::revoke_sessions_for_client(&state.db, user.id, &app.client_id).await {
+                for sid in revoked {
+                    let _ = state
+                        .store
+                        .mark_session_revoked(&sid.to_string(), 24 * 60 * 60 * 1000)
+                        .await;
+                }
+            }
+        }
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
