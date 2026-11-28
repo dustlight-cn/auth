@@ -1,7 +1,12 @@
 """Runtime platform settings.
 
     python3 tests/settings.py [base_url]
-Restores every setting it changes, even when it fails.
+
+Restores every setting it changes, even when it fails - except the site icon: the icon test
+uploads and then removes it, so a deployment that had a custom icon loses it.
+
+NEVER run this against production. Use the dedicated test instance
+(http://auth-v2-test.dustlight.svc.cluster.local:8080) or `tests/sweep.sh`.
 """
 import json, sys, time, urllib.error, urllib.request
 

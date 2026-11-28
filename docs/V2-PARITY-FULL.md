@@ -131,3 +131,13 @@ SWEEP: all suites passed
 ```
 
 失败即 Job 失败（`backoffLimit: 0`，不重试掩盖问题），和 `auth-cert-check` 一起构成"失败可见"的巡检面。
+## 生产禁忌
+
+**不要在 `https://auth.dustlight.cn` 上跑测试套件。** 2026-11-28 巡检时发现站点图标丢失，原因是早期把 `settings.py` 直接打到了生产库——该用例会上传再删除图标，删除后不会还原。
+
+现在所有套件只在测试实例（`auth-v2-test` / `auth-v2-captcha`，独立库 `auth_test`）上运行；生产已恢复图标。若确需对生产做验证，只做只读检查：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://auth.dustlight.cn/v2/auth/config
+curl -s https://auth.dustlight.cn/.well-known/openid-configuration | jq .issuer
+```
