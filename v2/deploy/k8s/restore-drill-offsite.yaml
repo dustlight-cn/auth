@@ -1,0 +1,44 @@
+# Offsite restore drill: pull the newest encrypted dump from object storage, decrypt it and
+# restore it into a scratch database, then drop the scratch database again.
+#
+#   kubectl -n dustlight apply -f v2/deploy/k8s/restore-drill-offsite.yaml
+#   kubectl -n dustlight logs pod/restore-drill-offsite
+#   kubectl -n dustlight delete pod/restore-drill-offsite
+#
+# Set DUMP_OBJECT to the object key you want to verify (defaults to the 2026-11-28 sample).
+# Requires the auth/tools:v2-dev image (built from v2/deploy/tools/Dockerfile).
+apiVersion: v1
+kind: Pod
+metadata: {name: restore-drill-offsite, namespace: dustlight}
+spec:
+  nodeSelector: {kubernetes.io/hostname: node-3}
+  restartPolicy: Never
+  containers:
+    - name: restore
+      image: auth/tools:v2-dev
+      imagePullPolicy: Never
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -e
+          psql -d postgres -c "DROP DATABASE IF EXISTS auth_restore_test" >/dev/null
+          psql -d postgres -c "CREATE DATABASE auth_restore_test OWNER auth" >/dev/null
+          python3 /tools/restore_from_s3.py "$DUMP_OBJECT" auth_restore_test
+          psql -d auth_restore_test -t -A -c "SELECT 'users='||count(*) FROM users UNION ALL SELECT 'apps='||count(*) FROM apps UNION ALL SELECT 'groups='||count(*) FROM groups"
+          psql -d postgres -c "DROP DATABASE auth_restore_test" >/dev/null
+          echo "offsite restore drill passed"
+      env:
+        - {name: PGHOST, value: "auth-v2-auth-postgres"}
+        - {name: PGUSER, value: "auth"}
+        - {name: DUMP_OBJECT, value: "auth-backups/auth-20261128-1648.dump.enc"}
+        - name: PGPASSWORD
+          valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
+        - name: AUTH_BACKUP_KEY
+          valueFrom: {secretKeyRef: {name: auth-backup-key, key: key}}
+        - {name: AUTH_S3_ENDPOINT, value: "https://cos.ap-guangzhou.myqcloud.com"}
+        - {name: AUTH_S3_REGION, value: "ap-guangzhou"}
+        - {name: AUTH_S3_BUCKET, value: "auth-1251585190"}
+        - name: AUTH_S3_ACCESS_KEY
+          valueFrom: {secretKeyRef: {name: cos-credentials, key: access-key}}
+        - name: AUTH_S3_SECRET_KEY
+          valueFrom: {secretKeyRef: {name: cos-credentials, key: secret-key}}

@@ -183,3 +183,19 @@ sweep → 8 套件全绿（152 项）
 ```
 
 附带修复：helm 升级时 `auth-v2-auth-web` 的 Service 残留了旧的 `nodePort`，导致 `ClusterIP` 校验失败；用 `--set web.service.nodePort=null` 清掉后 release 收敛为 deployed。
+## 十、异地备份恢复演练（第七轮）
+
+新增运维工具箱镜像 `auth/tools:v2-dev`（`v2/deploy/tools/Dockerfile`：python + cryptography + psql/pg_restore），可在集群内完成"下载 → 解密 → 恢复"全流程。
+
+真实演练结果（从 COS 上的加密备份恢复）：
+
+```
+downloaded auth-backups/auth-20261128-1648.dump.enc: 79194 bytes, decrypted 79166 bytes
+restored into auth_restore_test
+users=91  apps=110  groups=109
+offsite restore drill passed
+```
+
+清单：`v2/deploy/k8s/restore-drill-offsite.yaml`（凭据全部来自 Secret，`DUMP_OBJECT` 可指定任意备份对象）。
+
+至此备份链路完整闭环：每日导出 → AES-256-GCM 加密 → 上传 COS → 可下载解密 → 可恢复到新库并核对行数。
