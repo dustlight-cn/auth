@@ -310,6 +310,8 @@ def main():
         opener=no_redirect_opener(http.cookiejar.CookieJar()),
     )
     check("state=bye" in headers.get("Location", ""), "logout redirects to the registered URI with state")
+    status, _, _, _ = call("GET", "/userinfo", token=tokens["access_token"])
+    check(status == 401, f"logout revokes the session's access token ({status})")
     call("GET", "/oauth/logout?" + urllib.parse.urlencode({
         "id_token_hint": tokens["id_token"], "post_logout_redirect_uri": "https://evil.example/cb",
     }), expect=400)

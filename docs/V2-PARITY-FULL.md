@@ -408,3 +408,27 @@ introspect 未知 token → active=false
 `smoke.py` 里原来无认证调用 introspect 的两处已改为带客户端凭据。
 
 巡检：11 个套件 **200 项**全绿（40+21+16+14+36+8+6+21+17+9+12）。
+## 二十四、RP 注销真正生效 + id_token 带 sid（第二十一轮）
+
+给 OIDC 套件补了一条断言（注销后旧 access token 必须 401），结果连续暴露三个问题：
+
+1. **注销不生效**：`/oauth/logout` 走 `id_token_hint` 里的 `sid` 去撤销会话，但 id_token 从来没带 `sid`——`id_token()` 的两个调用点都硬编码传 `None`；
+2. **授权码流程的令牌不属于任何会话**：`issue_tokens` 只在交互式登录时拿到 session id，授权码换来的令牌 `session_id = None`，于是既不出现在会话列表，也无法被撤销；
+3. **注销只改数据库**：即使有 sid，也只更新 `sessions.revoked_at`，Redis 里缓存的 access token 依旧可用（与其他流程同一类问题）。
+
+修复：
+
+| 位置 | 改动 |
+| --- | --- |
+| `issue_tokens` | 有用户但无会话时，创建 `sessions` 行并把 id 写进令牌记录 |
+| `id_token()` 调用点 ×2 | 传 `record.session_id`，id_token 现在包含 `sid` |
+| `end_session` | 撤销会话时同步写 Redis 撤销标记 |
+
+验证：
+
+```
+oidc_conformance: pass=37 fail=0（新增 "logout revokes the session's access token (401)"）
+sweep: 11 套件 201 项全绿
+```
+
+现在"退出登录"在三种入口（控制台注销、撤销会话、RP 发起注销）语义一致：令牌立即失效。

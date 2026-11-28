@@ -69,6 +69,22 @@ pub async fn issue_tokens(
         OwnerType::Group => Some(app.owner_id),
         OwnerType::User => None,
     };
+    // ensure the token belongs to a session, so RP-initiated logout and session revocation
+    // can reach it (the authorization code flow has no interactive session otherwise)
+    let session_id = match (user_id, session_id) {
+        (Some(uid), None) => {
+            let sid = uuid::Uuid::new_v4();
+            if repo::insert_session(&state.db, sid, uid, &app.client_id, None, None)
+                .await
+                .is_ok()
+            {
+                Some(sid.to_string())
+            } else {
+                None
+            }
+        }
+        (_, existing) => existing,
+    };
     let access_token = uuid::Uuid::new_v4().to_string();
     let refresh_token = if user_id.is_some() && app.grant_types.iter().any(|g| g == "refresh_token")
     {
@@ -804,7 +820,7 @@ pub async fn token_endpoint(
                     &user,
                     &issuer,
                     stored.nonce.as_deref(),
-                    None,
+                    record.session_id.as_deref(),
                     stored.auth_time,
                     Some(&code_value),
                 )
@@ -876,7 +892,7 @@ pub async fn token_endpoint(
                     &user,
                     &issuer,
                     None,
-                    None,
+                    record.session_id.as_deref(),
                     Utc::now().timestamp(),
                     None,
                 )
@@ -1103,6 +1119,11 @@ pub async fn end_session(
                     .bind(uuid)
                     .execute(&state.db)
                     .await;
+                    // cached access tokens must die with the session
+                    let _ = state
+                        .store
+                        .mark_session_revoked(&uuid.to_string(), 24 * 60 * 60 * 1000)
+                        .await;
                 }
             }
         }
