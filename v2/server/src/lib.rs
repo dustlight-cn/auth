@@ -17,6 +17,7 @@ pub mod models;
 pub mod oauth;
 pub mod repo;
 pub mod settings;
+pub mod sms;
 pub mod state;
 pub mod storage;
 pub mod store;

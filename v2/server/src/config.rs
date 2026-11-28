@@ -57,6 +57,7 @@ pub struct Config {
     pub storage: StorageConfig,
     pub token: TokenConfig,
     pub mail: MailConfig,
+    pub sms: SmsConfig,
     pub codes: CodeConfig,
     pub captcha: CaptchaConfig,
     pub rules: RuleConfig,
@@ -201,6 +202,41 @@ impl Default for TokenConfig {
             code_ttl: 300,
             authorize_ttl: 900,
             rotate_refresh: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SmsConfig {
+    /// Turn SMS sending on; when off and `codes.dev_expose` is set the code is returned instead.
+    pub enabled: bool,
+    pub secret_id: String,
+    pub secret_key: String,
+    /// Tencent Cloud SMS SDK app id (v1 used 1400370505).
+    pub app_id: String,
+    /// Signature name (v1 used 鍏変笌灏?.
+    pub sign: String,
+    pub region: String,
+    /// Template for phone verification (v1 used 724575).
+    pub template_verify: String,
+    /// Template for password reset by phone (v1 used 1097917).
+    pub template_reset: String,
+    pub endpoint: String,
+}
+
+impl Default for SmsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            secret_id: String::new(),
+            secret_key: String::new(),
+            app_id: String::new(),
+            sign: String::new(),
+            region: "ap-guangzhou".into(),
+            template_verify: String::new(),
+            template_reset: String::new(),
+            endpoint: "https://sms.tencentcloudapi.com".into(),
         }
     }
 }
@@ -409,6 +445,30 @@ impl Config {
         }
         if let Some(v) = env("AUTH_SMTP_SECURITY") {
             self.mail.smtp_security = v;
+        }
+        if let Some(v) = env("AUTH_SMS_ENABLED") {
+            self.sms.enabled = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_SMS_SECRET_ID") {
+            self.sms.secret_id = v;
+        }
+        if let Some(v) = env("AUTH_SMS_SECRET_KEY") {
+            self.sms.secret_key = v;
+        }
+        if let Some(v) = env("AUTH_SMS_APP_ID") {
+            self.sms.app_id = v;
+        }
+        if let Some(v) = env("AUTH_SMS_SIGN") {
+            self.sms.sign = v;
+        }
+        if let Some(v) = env("AUTH_SMS_REGION") {
+            self.sms.region = v;
+        }
+        if let Some(v) = env("AUTH_SMS_TEMPLATE_VERIFY") {
+            self.sms.template_verify = v;
+        }
+        if let Some(v) = env("AUTH_SMS_TEMPLATE_RESET") {
+            self.sms.template_reset = v;
         }
         if let Some(v) = env("AUTH_MAIL_FROM") {
             self.mail.from = v;

@@ -17,6 +17,7 @@ pub struct AppState {
     pub store: Store,
     pub jwt: Jwt,
     pub mailer: Mailer,
+    pub sms: crate::sms::SmsClient,
     /// Runtime settings, editable by platform administrators.
     pub settings: tokio::sync::RwLock<Settings>,
     pub ids: IdGenerator,
@@ -42,6 +43,7 @@ impl AppState {
             .map_err(|e| format!("cannot initialise jwt keys: {e}"))?;
         let ids = IdGenerator::new(None, None, None, "0123456789", 6);
         let mailer = Mailer::new(cfg.mail.clone());
+        let sms = crate::sms::SmsClient::new(cfg.sms.clone());
         let settings = Settings::load(&pool, &cfg).await;
         Ok(Arc::new(Self {
             cfg: Arc::new(cfg),
@@ -49,6 +51,7 @@ impl AppState {
             store: Store::new(redis),
             jwt,
             mailer,
+            sms,
             settings: tokio::sync::RwLock::new(settings),
             ids,
             started_at: chrono::Utc::now().timestamp_millis(),

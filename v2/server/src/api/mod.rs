@@ -9,6 +9,7 @@ pub mod files;
 pub mod groups;
 pub mod me;
 pub mod password;
+mod phone;
 pub mod settings;
 
 use std::collections::BTreeMap;
@@ -163,6 +164,9 @@ pub fn router(state: SharedState) -> Router {
         .route("/v2/auth/logout", post(auth::logout))
         .route("/v2/auth/password/forgot", post(password::forgot_password))
         .route("/v2/auth/password/reset", post(password::reset_password))
+        .route("/v2/auth/phone/code", post(phone::request_code))
+        .route("/v2/auth/phone/verify", post(phone::verify))
+        .route("/v2/auth/phone/reset", post(phone::reset))
         .route("/v2/auth/email/code", post(password::request_email_code))
         .route("/v2/auth/email/verify", post(password::verify_email))
         // ------------------------------------------------------------ me

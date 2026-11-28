@@ -100,6 +100,15 @@ pub async fn user_by_email(db: &PgPool, email: &str) -> Result<Option<UserRow>> 
 }
 
 #[allow(clippy::too_many_arguments)]
+pub async fn user_by_phone(db: &PgPool, phone: &str) -> Result<Option<UserRow>> {
+    let sql = format!("SELECT {USER_COLUMNS} FROM users WHERE phone = $1");
+    Ok(sqlx::query_as::<_, UserRow>(&sql)
+        .bind(phone)
+        .fetch_optional(db)
+        .await?)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub async fn insert_user(
     db: &PgPool,
     id: i64,
