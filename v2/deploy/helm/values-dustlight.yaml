@@ -7,7 +7,7 @@ server:
     repository: auth/server
     tag: v2-dev
     pullPolicy: Never
-  publicURL: http://192.168.199.99:30704
+  publicURL: https://auth.dustlight.cn
   jwt:
     existingSecret: auth-jwt
   storage:
