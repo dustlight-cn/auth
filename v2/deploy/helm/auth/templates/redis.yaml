@@ -1,0 +1,77 @@
+{{- if .Values.redis.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "auth.fullname" . }}-redis
+  labels: {{- include "auth.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "auth.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+  ports: [{name: redis, port: 6379, targetPort: redis}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "auth.fullname" . }}-redis
+  labels: {{- include "auth.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "auth.fullname" . }}-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "auth.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        {{- include "auth.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: redis
+    spec:
+      containers:
+        - name: redis
+          image: "{{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}"
+          imagePullPolicy: {{ .Values.redis.image.pullPolicy }}
+          ports: [{name: redis, containerPort: 6379}]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "auth.redisSecretName" . }}, key: password}}
+          command:
+            - sh
+            - -c
+            - exec redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes --save 60 1
+          startupProbe:
+            exec: {command: [sh, -c, 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG']}
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            exec: {command: [sh, -c, 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG']}
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            exec: {command: [sh, -c, 'redis-cli -a "$REDIS_PASSWORD" ping | grep -q PONG']}
+            periodSeconds: 15
+            failureThreshold: 3
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      {{- if not .Values.redis.persistence.enabled }}
+      volumes:
+        - name: data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.redis.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.redis.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.redis.persistence.size }}
+  {{- end }}
+{{- end }}

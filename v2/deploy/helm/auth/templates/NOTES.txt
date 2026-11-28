@@ -1,0 +1,12 @@
+Dustlight Auth {{ .Chart.AppVersion }} installed.
+
+Console:  http://{{ .Values.ingress.host }}{{ if not .Values.ingress.enabled }} (ingress disabled, port-forward the web service){{ end }}
+API:      http://{{ include "auth.fullname" . }}-server:{{ .Values.server.service.port }}
+Postgres: {{ include "auth.fullname" . }}-postgres:5432/{{ .Values.postgres.auth.database }}
+Redis:    {{ include "auth.fullname" . }}-redis:6379
+
+{{- if .Values.autoscaling.enabled }}
+Autoscaling: {{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }} replicas (CPU {{ .Values.autoscaling.targetCPUUtilizationPercentage }}%)
+{{- end }}
+
+Run the smoke test:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

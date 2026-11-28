@@ -1,0 +1,134 @@
+# Default values for the Dustlight Auth chart.
+
+# -- override the generated resource prefix
+fullnameOverride: ""
+nameOverride: ""
+
+imagePullSecrets: []
+
+server:
+  replicaCount: 2
+  image:
+    repository: auth/server
+    tag: v2-dev
+    # the local k3s image import uses Never; registries use IfNotPresent
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  publicURL: http://localhost:30703
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  probes:
+    startup: {periodSeconds: 2, failureThreshold: 30}
+    readiness: {periodSeconds: 10, failureThreshold: 3}
+    liveness: {periodSeconds: 15, failureThreshold: 3}
+  podSecurityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+  jwt:
+    # -- Secret with signing-key and verifier-key (PEM). Required unless existingSecret is set.
+    existingSecret: ""
+    signingKey: ""
+    verifierKey: ""
+  storage:
+    mode: s3
+    s3:
+      endpoint: https://cos.ap-guangzhou.myqcloud.com
+      region: ap-guangzhou
+      bucket: auth-1251585190
+      prefix: upload/auth-v2/
+      pathStyle: false
+      # -- Secret with access-key and secret-key
+      existingSecret: ""
+  mail:
+    mode: log
+    from: "Dustlight <noreply@example.com>"
+    smtpHost: ""
+    smtpPort: 465
+    smtpSecurity: tls
+    smtpUsername: ""
+    # -- Secret with smtp-password
+    existingSecret: ""
+  extraEnv: []
+
+web:
+  replicaCount: 2
+  image:
+    repository: auth/web
+    tag: v2-dev
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  probes:
+    readiness: {periodSeconds: 10, failureThreshold: 3}
+    liveness: {periodSeconds: 15, failureThreshold: 3}
+
+postgres:
+  enabled: true
+  image: {repository: postgres, tag: "17-alpine", pullPolicy: IfNotPresent}
+  auth:
+    database: auth_v2
+    username: auth
+    # -- leave empty to generate a random password (kept across upgrades)
+    password: ""
+    existingSecret: ""
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  podSecurityContext: {fsGroup: 70}
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+
+redis:
+  enabled: true
+  image: {repository: redis, tag: "7-alpine", pullPolicy: IfNotPresent}
+  auth:
+    password: ""
+    existingSecret: ""
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+ingress:
+  enabled: false
+  className: nginx
+  host: auth.example.com
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: ""
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+serviceAccount:
+  create: true
+  name: ""
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

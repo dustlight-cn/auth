@@ -1,0 +1,27 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "auth.fullname" . }}
+  labels: {{- include "auth.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - {path: /v2, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          - {path: /oauth, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          - {path: /jwks, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          - {path: /userinfo, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          - {path: /.well-known, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          - {path: /, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-web, port: {name: http}}}}
+{{- end }}

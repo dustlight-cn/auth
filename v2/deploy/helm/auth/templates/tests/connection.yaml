@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "auth.fullname" . }}-test
+  labels: {{- include "auth.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+spec:
+  restartPolicy: Never
+  containers:
+    - name: curl
+      image: curlimages/curl:8.10.1
+      command:
+        - sh
+        - -c
+        - |
+          set -e
+          curl -fsS "http://{{ include "auth.fullname" . }}-server:{{ .Values.server.service.port }}/jwks" > /dev/null
+          curl -fsS "http://{{ include "auth.fullname" . }}-web:{{ .Values.web.service.port }}/" > /dev/null
+          echo "server and web are reachable"

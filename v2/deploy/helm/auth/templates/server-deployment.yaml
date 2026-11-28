@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "auth.fullname" . }}-server
+  labels:
+    {{- include "auth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.server.replicaCount }}
+  {{- end }}
+  strategy: {type: RollingUpdate}
+  selector:
+    matchLabels:
+      {{- include "auth.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        {{- include "auth.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ default (include "auth.fullname" .) .Values.serviceAccount.name }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+      containers:
+        - name: server
+          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: AUTH_PUBLIC_URL
+              value: {{ .Values.server.publicURL | quote }}
+            - name: OIDC_ISSUER
+              value: {{ .Values.server.publicURL | quote }}
+            - name: RUST_LOG
+              value: info
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "auth.dbSecretName" . }}, key: password}}
+            - name: DATABASE_URL
+              value: "postgres://{{ .Values.postgres.auth.username }}:$(POSTGRES_PASSWORD)@{{ include "auth.fullname" . }}-postgres:5432/{{ .Values.postgres.auth.database }}?sslmode=disable"
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "auth.redisSecretName" . }}, key: password}}
+            - name: REDIS_URL
+              value: "redis://:$(REDIS_PASSWORD)@{{ include "auth.fullname" . }}-redis:6379/0"
+            - name: JWT_SIGNING_KEY
+              valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: signing-key}}
+            - name: JWT_VERIFIER_KEY
+              valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: verifier-key}}
+            - name: AUTH_STORAGE_MODE
+              value: {{ .Values.server.storage.mode | quote }}
+            - name: AUTH_S3_ENDPOINT
+              value: {{ .Values.server.storage.s3.endpoint | quote }}
+            - name: AUTH_S3_REGION
+              value: {{ .Values.server.storage.s3.region | quote }}
+            - name: AUTH_S3_BUCKET
+              value: {{ .Values.server.storage.s3.bucket | quote }}
+            - name: AUTH_S3_PREFIX
+              value: {{ .Values.server.storage.s3.prefix | quote }}
+            - name: AUTH_S3_PATH_STYLE
+              value: {{ ternary "1" "0" .Values.server.storage.s3.pathStyle | quote }}
+            {{- if .Values.server.storage.s3.existingSecret }}
+            - name: AUTH_S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.server.storage.s3.existingSecret }}, key: access-key}}
+            - name: AUTH_S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.server.storage.s3.existingSecret }}, key: secret-key}}
+            {{- end }}
+            - name: AUTH_MAIL_MODE
+              value: {{ .Values.server.mail.mode | quote }}
+            - name: AUTH_MAIL_FROM
+              value: {{ .Values.server.mail.from | quote }}
+            - name: AUTH_SMTP_HOST
+              value: {{ .Values.server.mail.smtpHost | quote }}
+            - name: AUTH_SMTP_PORT
+              value: {{ .Values.server.mail.smtpPort | quote }}
+            - name: AUTH_SMTP_SECURITY
+              value: {{ .Values.server.mail.smtpSecurity | quote }}
+            - name: AUTH_SMTP_USER
+              value: {{ .Values.server.mail.smtpUsername | quote }}
+            {{- if .Values.server.mail.existingSecret }}
+            - name: AUTH_SMTP_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ .Values.server.mail.existingSecret }}, key: smtp-password}}
+            {{- end }}
+            {{- with .Values.server.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /jwks, port: http}
+            periodSeconds: {{ .Values.server.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.server.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet: {path: /jwks, port: http}
+            periodSeconds: {{ .Values.server.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.server.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet: {path: /jwks, port: http}
+            periodSeconds: {{ .Values.server.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.server.probes.liveness.failureThreshold }}
+          resources: {{- toYaml .Values.server.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.server.securityContext | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
