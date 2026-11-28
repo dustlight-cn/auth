@@ -27,7 +27,10 @@ spec:
         - name: web
           image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
           imagePullPolicy: {{ .Values.web.image.pullPolicy }}
-          ports: [{name: http, containerPort: 8080}]
+          ports: [{name: http, containerPort: 80}]
+          env:
+            - name: BACKEND_URL
+              value: "http://{{ include "auth.fullname" . }}-server:{{ .Values.server.service.port }}"
           readinessProbe:
             httpGet: {path: /, port: http}
             periodSeconds: {{ .Values.web.probes.readiness.periodSeconds }}
@@ -37,6 +40,9 @@ spec:
             periodSeconds: {{ .Values.web.probes.liveness.periodSeconds }}
             failureThreshold: {{ .Values.web.probes.liveness.failureThreshold }}
           resources: {{- toYaml .Values.web.resources | nindent 12 }}
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: {drop: [ALL]}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -14,3 +14,6 @@ spec:
     - name: http
       port: {{ .Values.web.service.port }}
       targetPort: http
+      {{- with .Values.web.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}

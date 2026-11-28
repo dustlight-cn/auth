@@ -1,0 +1,35 @@
+# Values used for the dustlight namespace deployment (no secrets: they live in
+# auth-jwt and cos-credentials).
+nodeSelector:
+  kubernetes.io/hostname: node-3
+server:
+  image:
+    repository: auth/server
+    tag: v2-dev
+    pullPolicy: Never
+  publicURL: http://192.168.199.99:30704
+  jwt:
+    existingSecret: auth-jwt
+  storage:
+    mode: s3
+    s3:
+      existingSecret: cos-credentials
+      prefix: upload/auth-v2/
+web:
+  image:
+    repository: auth/web
+    tag: v2-dev
+    pullPolicy: Never
+  service:
+    type: NodePort
+    port: 80
+    nodePort: 30704
+redis:
+  image:
+    repository: redis
+    tag: 8.2.3
+    pullPolicy: IfNotPresent
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6

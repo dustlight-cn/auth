@@ -57,9 +57,14 @@ spec:
             periodSeconds: 15
             failureThreshold: 3
           resources: {{- toYaml .Values.postgres.resources | nindent 12 }}
-          securityContext: {{- toYaml .Values.postgres.securityContext | nindent 12 }}
           volumeMounts:
             - {name: data, mountPath: /var/lib/postgresql/data}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if not .Values.postgres.persistence.enabled }}
       volumes:
         - name: data
