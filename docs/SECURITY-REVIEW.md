@@ -41,3 +41,12 @@ sweep: smoke 40 · admin_files 21 · settings 16 · password_reset 13
 headers: HSTS / nosniff / SAMEORIGIN / Referrer-Policy / Permissions-Policy
 throttle: 第 11 次错误登录 → 429 code 9000
 ```
+## 五、追加加固（同日第二轮）
+
+| 项目 | 内容 | 验证 |
+| --- | --- | --- |
+| CSP | 控制台增加 `Content-Security-Policy`（`default-src 'self'`、`script-src 'self'`、`style-src 'self' 'unsafe-inline'`、`img-src 'self' data: https:`、`frame-ancestors 'self'`） | headless 浏览器打开登录页：字体/样式正常、控制台 0 条 CSP 违规 |
+| 安全回归用例 | 新增 `tests/security.py`：暴力破解限流（401 → 429）、五个安全响应头 | `security: pass=8 fail=0`（https）；测试实例上 3 项 |
+| 巡检接入 | `sweep.sh` 加入 security，集群内 CronJob 同步更新镜像 | 8 个套件全绿：40+21+16+13+36+8+3+12 = **149 项**（https 上 154） |
+
+CSP 上线后控制台实测：登录页两个输入框、按钮、Google Sans 字体均正常，`/` 未登录时正确跳转 `/login`，无 CSP 违规。
