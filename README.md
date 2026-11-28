@@ -2,6 +2,18 @@
 
 # Auth
 
+> **v2 rewrite (Rust + PostgreSQL)** lives in [`v2/`](v2): a group-centric identity service with a
+> Google-style console. Production runs at <https://auth.dustlight.cn>.
+>
+> - Server: `v2/server` (axum, sqlx, Redis, S3, OIDC/OAuth 2.1)
+> - Console: `v2/web` (Vue 3 + Vite + Quasar, design system with a style gate)
+> - Deploy: `v2/deploy/helm/auth` (PostgreSQL + Redis bundled, probes, HPA, PDB)
+> - Docs: [parity](docs/V2-PARITY-FULL.md) | [cutover](docs/CUTOVER-V2.md) |
+>   [v1 decommission](docs/V1-DECOMMISSION.md) | [client guide](docs/CLIENT-INTEGRATION-V2.md) |
+>   [CI setup](docs/CI-SETUP.md) | [OIDC conformance](docs/OIDC-CONFORMANCE.md) |
+>   [UI system](docs/V2-UI-SYSTEM.md) | [errors](docs/V2-ERRORS.md)
+> - Conformance: `bash v2/server/tests/sweep.sh` (146 assertions)
+
 [![Docker Build Status](https://img.shields.io/github/workflow/status/dustlight-cn/auth/Docker%20Image%20CI)](https://github.com/dustlight-cn/auth/actions/)
 [![License](https://img.shields.io/github/license/dustlight-cn/auth)](LICENSE)
 [![GitHub release (latest by date including pre-releases)](https://img.shields.io/github/v/release/dustlight-cn/auth?include_prereleases)](https://github.com/dustlight-cn/auth/releases)
