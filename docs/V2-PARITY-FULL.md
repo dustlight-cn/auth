@@ -293,3 +293,11 @@ users 55 · groups 109 · apps 110 · members 152（owner 109 + member 43）
 验证：`GET https://auth.dustlight.cn/v2/openapi.json` 现在返回 51 条路径；控制台 `/docs` 页面实际渲染出 `/healthz`、`/readyz`、`/v2/auth/phone/code`、`/v2/users/...`。
 
 代码质量同时收尾：`cargo fmt`、`cargo clippy --all-targets` 零告警、13 个单测全过（顺手修正了一个与 RFC 6749 不一致的断言）。
+## 十八、部署可复现性与多语言（第十五轮）
+
+| 检查 | 结果 |
+| --- | --- |
+| `helm template -f values-dustlight.yaml` 能否独立还原生产 | 补齐 `ingress.enabled: false`（入口由 `v2/deploy/k8s/auth-v2.yaml` 管理）与 `web.service.nodePort: null` 后 **可以**：渲染结果不含 Ingress、web 为 ClusterIP、探针为 `/healthz` + `/readyz` |
+| 控制台中英文词条 | 中文 288 条、英文 288 条，**完全对齐**，无缺失键 |
+
+之前 release 里靠 `--set` 传入的两个值没有写进仓库的 values 文件，别人照文件部署会得到一个带 Ingress 的 chart——现在不会了。

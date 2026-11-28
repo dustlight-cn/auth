@@ -25,11 +25,15 @@ web:
   service:
     type: ClusterIP
     port: 80
+    nodePort: null
 redis:
   image:
     repository: redis
     tag: 8.2.3
     pullPolicy: IfNotPresent
+# the public entry is managed by v2/deploy/k8s/auth-v2.yaml (with the ACME path), not by the chart
+ingress:
+  enabled: false
 autoscaling:
   enabled: true
   minReplicas: 2
