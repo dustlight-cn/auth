@@ -23,7 +23,13 @@ pub fn client_ip(headers: &HeaderMap) -> String {
 }
 
 /// Count a hit against `bucket` and fail with 429 once `limit` is exceeded inside the window.
-pub async fn hit(state: &SharedState, bucket: &str, key: &str, limit: i64, window_seconds: i64) -> Result<()> {
+pub async fn hit(
+    state: &SharedState,
+    bucket: &str,
+    key: &str,
+    limit: i64,
+    window_seconds: i64,
+) -> Result<()> {
     let redis_key = format!("v2:rl:{bucket}:{key}");
     let count = state
         .store

@@ -2,7 +2,7 @@
 
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -138,7 +138,7 @@ pub async fn patch_settings(
             None,
             None,
             Some(serde_json::to_value(
-                &writes
+                writes
                     .iter()
                     .map(|(k, v)| (*k, v.clone()))
                     .collect::<std::collections::BTreeMap<_, _>>(),

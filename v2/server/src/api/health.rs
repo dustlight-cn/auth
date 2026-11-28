@@ -14,7 +14,9 @@ pub async fn healthz() -> StatusCode {
 
 /// `GET /readyz` -- the service can serve traffic: database and Redis are reachable.
 pub async fn readyz(State(state): State<SharedState>) -> Response {
-    let db = sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&state.db).await;
+    let db = sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&state.db)
+        .await;
     let redis = state.store.ping().await;
     match (db.is_ok(), redis.is_ok()) {
         (true, true) => (StatusCode::OK, axum::Json(json!({ "status": "ready" }))).into_response(),

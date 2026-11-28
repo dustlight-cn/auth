@@ -46,7 +46,9 @@ impl Mailer {
         let mut builder = match self.config.smtp_security.as_str() {
             "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.config.smtp_host)
                 .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
-            "none" => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&self.config.smtp_host),
+            "none" => {
+                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&self.config.smtp_host)
+            }
             _ => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.config.smtp_host)
                 .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
         }

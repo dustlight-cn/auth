@@ -138,7 +138,10 @@ const LOGIN_WINDOW_SECONDS: i64 = 300;
 async fn login_throttled(state: &SharedState, login: &str) -> bool {
     let key = format!("v2:loginfail:{}", login.trim().to_lowercase());
     match state.store.get_text(key).await {
-        Ok(Some(raw)) => raw.parse::<i64>().map(|n| n >= LOGIN_MAX_FAILURES).unwrap_or(false),
+        Ok(Some(raw)) => raw
+            .parse::<i64>()
+            .map(|n| n >= LOGIN_MAX_FAILURES)
+            .unwrap_or(false),
         _ => false,
     }
 }
@@ -188,9 +191,7 @@ pub async fn login(
             "Too many failed sign-in attempts, try again later",
         ));
     }
-    let user = repo::user_by_login(&state.db, req.login.trim())
-        .await
-        .map_err(|error| error)?;
+    let user = repo::user_by_login(&state.db, req.login.trim()).await?;
     let Some(user) = user else {
         note_login_failure(&state, &req.login).await;
         return Err(ApiError::details(
@@ -323,21 +324,33 @@ pub async fn available(
         return Err(ApiError::input_invalid("value is required"));
     }
     let taken: bool = match field {
-        "username" => sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower($1))",
-        )
-        .bind(value)
-        .fetch_one(&state.db)
-        .await?,
-        "email" => sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = lower($1))")
+        "username" => {
+            sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower($1))",
+            )
             .bind(value)
             .fetch_one(&state.db)
-            .await?,
-        "phone" => sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1)")
-            .bind(value)
-            .fetch_one(&state.db)
-            .await?,
-        _ => return Err(ApiError::input_invalid("field must be username, email or phone")),
+            .await?
+        }
+        "email" => {
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = lower($1))")
+                .bind(value)
+                .fetch_one(&state.db)
+                .await?
+        }
+        "phone" => {
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1)")
+                .bind(value)
+                .fetch_one(&state.db)
+                .await?
+        }
+        _ => {
+            return Err(ApiError::input_invalid(
+                "field must be username, email or phone",
+            ))
+        }
     };
-    Ok(Json(serde_json::json!({ "field": field, "value": value, "available": !taken })))
+    Ok(Json(
+        serde_json::json!({ "field": field, "value": value, "available": !taken }),
+    ))
 }

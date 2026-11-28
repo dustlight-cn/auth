@@ -29,7 +29,10 @@ fn hmac(key: &[u8], data: &str) -> Vec<u8> {
 
 impl SmsClient {
     pub fn new(config: SmsConfig) -> Self {
-        Self { config, http: reqwest::Client::new() }
+        Self {
+            config,
+            http: reqwest::Client::new(),
+        }
     }
 
     pub fn enabled(&self) -> bool {
@@ -97,9 +100,8 @@ impl SmsClient {
             action.to_lowercase()
         );
         let signed_headers = "content-type;host;x-tc-action";
-        let canonical_request = format!(
-            "POST\n/\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
-        );
+        let canonical_request =
+            format!("POST\n/\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}");
         let scope = format!("{date}/{service}/tc3_request");
         let string_to_sign = format!(
             "TC3-HMAC-SHA256\n{now}\n{scope}\n{}",
@@ -146,7 +148,11 @@ impl SmsClient {
             let message = value
                 .pointer("/Response/Error/Message")
                 .and_then(|v| v.as_str())
-                .or_else(|| value.pointer("/Response/SendStatusSet/0/Message").and_then(|v| v.as_str()))
+                .or_else(|| {
+                    value
+                        .pointer("/Response/SendStatusSet/0/Message")
+                        .and_then(|v| v.as_str())
+                })
                 .unwrap_or("unknown error");
             return Err(ApiError::internal(format!("SMS rejected: {message}")));
         }

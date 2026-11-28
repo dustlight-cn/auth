@@ -11,7 +11,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde_json::{json, Map, Value};
 
 use crate::authn::{self, Principal};
@@ -126,7 +126,10 @@ pub async fn id_token(
     claims.insert("azp".into(), json!(record.client_id));
     claims.insert("auth_time".into(), json!(auth_time));
     // OIDC Core 3.1.3.6: include the token hashes so clients can detect substitution
-    claims.insert("at_hash".into(), json!(left_half_hash(&record.access_token)));
+    claims.insert(
+        "at_hash".into(),
+        json!(left_half_hash(&record.access_token)),
+    );
     if let Some(code) = code {
         claims.insert("c_hash".into(), json!(left_half_hash(code)));
     }
@@ -167,7 +170,6 @@ pub async fn id_token(
     state.jwt.sign(&claims)
 }
 
-
 /// Left-most half of the SHA-256 hash, base64url encoded (OIDC `at_hash` / `c_hash`).
 fn left_half_hash(value: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -202,7 +204,10 @@ fn form_post_response(action: &str, params: &[(&str, String)]) -> Response {
     let mut fields = String::new();
     for (key, value) in params {
         let key = key.replace('"', "&quot;");
-        let value = value.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+        let value = value
+            .replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;");
         fields.push_str(&format!(
             r#"<input type="hidden" name="{key}" value="{value}"/>"#
         ));
@@ -214,7 +219,12 @@ fn form_post_response(action: &str, params: &[(&str, String)]) -> Response {
 <form method="post" action="{action}">{fields}<noscript><button type="submit">Continue</button></noscript></form>
 </body></html>"##
     );
-    (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        html,
+    )
+        .into_response()
 }
 
 /// Deliver the authorization response according to `response_mode`.
@@ -245,7 +255,11 @@ fn append_query(base: &str, params: &[(&str, String)]) -> String {
         serializer.append_pair(key, value);
     }
     let query = serializer.finish();
-    format!("{base}{}{}", if base.contains('?') { '&' } else { '?' }, query)
+    format!(
+        "{base}{}{}",
+        if base.contains('?') { '&' } else { '?' },
+        query
+    )
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -273,7 +287,7 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 pub async fn authorize_get(
     State(state): State<SharedState>,
     principal: Principal,
-    headers: HeaderMap,
+    _headers: HeaderMap,
     params: crate::api::Params,
 ) -> Result<Response> {
     let user = principal.require_user()?.clone();
@@ -290,9 +304,14 @@ pub async fn authorize_get(
     if app.status != 0 {
         return Err(invalid_request("Client is disabled"));
     }
-    let redirect_uri = params.get("redirect_uri").map(|v| v.to_string()).unwrap_or_default();
+    let redirect_uri = params
+        .get("redirect_uri")
+        .map(|v| v.to_string())
+        .unwrap_or_default();
     if !app.redirect_uris.iter().any(|uri| uri == &redirect_uri) {
-        return Err(invalid_request("redirect_uri is not registered for this client"));
+        return Err(invalid_request(
+            "redirect_uri is not registered for this client",
+        ));
     }
 
     let response_mode = match params.get("response_mode") {
@@ -308,7 +327,10 @@ pub async fn authorize_get(
         }
     };
 
-    let response_type = params.get("response_type").map(|v| v.to_string()).unwrap_or_else(|| "code".into());
+    let response_type = params
+        .get("response_type")
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "code".into());
     if response_type != "code" {
         return Ok(error_redirect(
             &redirect_uri,
@@ -324,7 +346,10 @@ pub async fn authorize_get(
     } else {
         requested
     };
-    if let Some(unknown) = scope.iter().find(|s| !app.scopes.iter().any(|allowed| allowed == *s)) {
+    if let Some(unknown) = scope
+        .iter()
+        .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
+    {
         return Ok(error_redirect(
             &redirect_uri,
             "invalid_scope",
@@ -357,7 +382,10 @@ pub async fn authorize_get(
     }
 
     let prompt = params.get("prompt").unwrap_or("").to_string();
-    let prompts: Vec<&str> = prompt.split(' ').filter(|value| !value.is_empty()).collect();
+    let prompts: Vec<&str> = prompt
+        .split(' ')
+        .filter(|value| !value.is_empty())
+        .collect();
     if let Some(bad) = prompts
         .iter()
         .find(|value| !matches!(**value, "none" | "login" | "consent" | "select_account"))
@@ -379,7 +407,10 @@ pub async fn authorize_get(
     }
 
     let auth_time = session_auth_time(&state, &principal).await;
-    if let Some(max_age) = params.get("max_age").and_then(|value| value.parse::<i64>().ok()) {
+    if let Some(max_age) = params
+        .get("max_age")
+        .and_then(|value| value.parse::<i64>().ok())
+    {
         if Utc::now().timestamp() - auth_time > max_age {
             return Ok(error_redirect(
                 &redirect_uri,
@@ -540,7 +571,9 @@ pub async fn authorize_post(
         .await?
         .ok_or_else(|| invalid_request("Authorization request expired"))?;
     if pending.user_id != user.id {
-        return Err(invalid_request("Authorization request belongs to another user"));
+        return Err(invalid_request(
+            "Authorization request belongs to another user",
+        ));
     }
     state.store.del_pending(&sid).await?;
 
@@ -563,7 +596,10 @@ pub async fn authorize_post(
             .unwrap_or(false)
     };
 
-    let response_mode = pending.response_mode.clone().unwrap_or_else(|| "query".to_string());
+    let response_mode = pending
+        .response_mode
+        .clone()
+        .unwrap_or_else(|| "query".to_string());
     let wants_json = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -573,7 +609,10 @@ pub async fn authorize_post(
         if wants_json {
             let mut params = vec![
                 ("error", "access_denied".to_string()),
-                ("error_description", "the user denied the request".to_string()),
+                (
+                    "error_description",
+                    "the user denied the request".to_string(),
+                ),
             ];
             if let Some(state_param) = pending.state.clone() {
                 params.push(("state", state_param));
@@ -642,7 +681,11 @@ pub async fn authorize_post(
             "response_mode": response_mode,
         })));
     }
-    Ok(authorize_response(&pending.redirect_uri, &response_mode, &query))
+    Ok(authorize_response(
+        &pending.redirect_uri,
+        &response_mode,
+        &query,
+    ))
 }
 // ------------------------------------------------------------------ token
 
@@ -827,7 +870,17 @@ pub async fn token_endpoint(
                 } else {
                     state.cfg.oidc.issuer.clone()
                 };
-                let token = id_token(&state, &record, &user, &issuer, None, None, Utc::now().timestamp(), None).await?;
+                let token = id_token(
+                    &state,
+                    &record,
+                    &user,
+                    &issuer,
+                    None,
+                    None,
+                    Utc::now().timestamp(),
+                    None,
+                )
+                .await?;
                 response.extra.insert("id_token".into(), json!(token));
             }
             Ok(json_response(serde_json::to_value(response)?))
@@ -969,8 +1022,12 @@ pub async fn userinfo(
 /// `GET /.well-known/openid-configuration`
 pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> Json<Value> {
     let base = state.base_url(
-        headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()),
-        headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok()),
+        headers
+            .get("x-forwarded-host")
+            .and_then(|v| v.to_str().ok()),
         headers.get(header::HOST).and_then(|v| v.to_str().ok()),
     );
     let issuer = if state.cfg.oidc.issuer.trim().is_empty() {
@@ -1018,7 +1075,9 @@ pub async fn end_session(
     params: crate::api::Params,
 ) -> Result<Response> {
     let state_param = params.get("state").map(|value| value.to_string());
-    let post_logout = params.get("post_logout_redirect_uri").map(|value| value.to_string());
+    let post_logout = params
+        .get("post_logout_redirect_uri")
+        .map(|value| value.to_string());
     let mut client_id: Option<String> = None;
 
     if let Some(hint) = params.get("id_token_hint") {
@@ -1045,7 +1104,10 @@ pub async fn end_session(
         Some(uri) => {
             let allowed = match client_id.as_deref() {
                 Some(client_id) => match repo::app_by_client_id(&state.db, client_id).await? {
-                    Some(app) => app.redirect_uris.iter().any(|registered| registered == &uri),
+                    Some(app) => app
+                        .redirect_uris
+                        .iter()
+                        .any(|registered| registered == &uri),
                     None => false,
                 },
                 None => false,
@@ -1097,9 +1159,11 @@ mod tests {
     #[test]
     fn query_strings_are_appended_correctly() {
         assert_eq!(append_query("https://a/cb", &[]), "https://a/cb");
+        // RFC 6749 section 3.1 defines the authorization response parameters as
+        // application/x-www-form-urlencoded, where a space becomes '+'.
         assert_eq!(
             append_query("https://a/cb", &[("code", "x y".to_string())]),
-            "https://a/cb?code=x%20y"
+            "https://a/cb?code=x+y"
         );
         assert_eq!(
             append_query("https://a/cb?x=1", &[("code", "1".to_string())]),

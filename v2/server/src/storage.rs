@@ -322,22 +322,27 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_keys() {
-        assert!(safe_key("../../etc/passwd") == false);
+        assert!(!safe_key("../../etc/passwd"));
         assert!(safe_key("avatars/1.png"));
     }
 
     #[test]
     fn keys_respect_the_prefix() {
         assert_eq!(object_key("", "avatars", 7, "png"), "avatars/7.png");
-        assert_eq!(object_key("upload/auth/", "avatars", 7, "png"), "upload/auth/avatars/7.png");
+        assert_eq!(
+            object_key("upload/auth/", "avatars", 7, "png"),
+            "upload/auth/avatars/7.png"
+        );
     }
 
     #[test]
     fn virtual_host_and_path_style_urls() {
-        let mut s3 = S3Config::default();
-        s3.endpoint = "https://cos.ap-guangzhou.myqcloud.com".into();
-        s3.bucket = "auth-1251585190".into();
-        s3.region = "ap-guangzhou".into();
+        let mut s3 = S3Config {
+            endpoint: "https://cos.ap-guangzhou.myqcloud.com".into(),
+            bucket: "auth-1251585190".into(),
+            region: "ap-guangzhou".into(),
+            ..S3Config::default()
+        };
         let url = target(&s3, "upload/auth/avatars/1.png").unwrap();
         assert_eq!(
             url.url,

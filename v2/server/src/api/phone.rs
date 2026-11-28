@@ -36,25 +36,28 @@ fn random_code() -> String {
 }
 
 fn normalize_phone(phone: &str) -> Result<String> {
-    let trimmed: String = phone.trim().chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
+    let trimmed: String = phone
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '+')
+        .collect();
     let digits = trimmed.chars().filter(|c| c.is_ascii_digit()).count();
-    if digits < 6 || digits > 16 {
+    if !(6..=16).contains(&digits) {
         return Err(ApiError::input_invalid("invalid phone number"));
     }
     Ok(trimmed)
 }
 
 async fn check_code(state: &SharedState, phone: &str, code: &str, purpose: &str) -> Result<()> {
-    let Some(raw) = state
-        .store
-        .get_text(format!("v2:phone:{phone}"))
-        .await?
-    else {
+    let Some(raw) = state.store.get_text(format!("v2:phone:{phone}")).await? else {
         return Err(ApiError::new(code::CODE_INVALID));
     };
     let value: Value = serde_json::from_str(&raw).unwrap_or_default();
     let stored = value.get("code").and_then(|v| v.as_str()).unwrap_or("");
-    let stored_purpose = value.get("purpose").and_then(|v| v.as_str()).unwrap_or("verify");
+    let stored_purpose = value
+        .get("purpose")
+        .and_then(|v| v.as_str())
+        .unwrap_or("verify");
     if stored.is_empty() || stored != code.trim() || stored_purpose != purpose {
         return Err(ApiError::new(code::CODE_INVALID));
     }
@@ -112,11 +115,13 @@ pub async fn verify(
     let user = principal.require_user()?;
     let phone = normalize_phone(&req.phone)?;
     check_code(&state, &phone, &req.code, "verify").await?;
-    sqlx::query("UPDATE users SET phone = $2, phone_verified = true, updated_at = now() WHERE id = $1")
-        .bind(user.id)
-        .bind(&phone)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET phone = $2, phone_verified = true, updated_at = now() WHERE id = $1",
+    )
+    .bind(user.id)
+    .bind(&phone)
+    .execute(&state.db)
+    .await?;
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),

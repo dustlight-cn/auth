@@ -260,7 +260,9 @@ impl IntoResponse for ApiError {
             // RFC 6750: tell clients this was a bearer token problem
             response.headers_mut().insert(
                 header::WWW_AUTHENTICATE,
-                "Bearer error=\"invalid_token\"".parse().expect("static header"),
+                "Bearer error=\"invalid_token\""
+                    .parse()
+                    .expect("static header"),
             );
         }
         response

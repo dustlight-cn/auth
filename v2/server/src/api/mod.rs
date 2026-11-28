@@ -7,9 +7,9 @@ pub mod captcha;
 pub mod docs;
 pub mod files;
 pub mod groups;
+mod health;
 pub mod me;
 pub mod password;
-mod health;
 mod phone;
 pub mod settings;
 
@@ -149,7 +149,10 @@ pub fn router(state: SharedState) -> Router {
         .route("/oauth/logout", get(crate::oauth::end_session))
         .route("/oauth/revoke", post(crate::oauth::revoke))
         .route("/oauth/introspect", post(crate::oauth::introspect))
-        .route("/userinfo", get(crate::oauth::userinfo).post(crate::oauth::userinfo))
+        .route(
+            "/userinfo",
+            get(crate::oauth::userinfo).post(crate::oauth::userinfo),
+        )
         .route("/jwks", get(crate::oauth::jwks))
         .route(
             "/.well-known/openid-configuration",
@@ -229,7 +232,10 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/v2/admin/groups", get(admin::list_groups))
         .route("/v2/users/{uid}", get(me::user_profile))
-        .route("/v2/apps/by-client-id/{client_id}", get(apps::app_by_client_id))
+        .route(
+            "/v2/apps/by-client-id/{client_id}",
+            get(apps::app_by_client_id),
+        )
         .route("/v2/site/icon", get(settings::get_site_icon))
         .route(
             "/v2/admin/site-icon",
