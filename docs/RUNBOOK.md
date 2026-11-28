@@ -1,0 +1,120 @@
+# 运维手册（auth v2 @ dustlight）
+
+## 0. 速查
+
+| 项 | 值 |
+| --- | --- |
+| 访问地址 | `https://auth.dustlight.cn`（ingress → traefik → web/server） |
+| 命名空间 | `dustlight` |
+| Helm release | `auth-v2`，chart `v2/deploy/helm/auth` |
+| 工作负载 | `auth-v2-auth-server`(2) · `auth-v2-auth-web`(2) · `auth-v2-auth-postgres` · `auth-v2-auth-redis` |
+| 测试实例 | `auth-v2-test`、`auth-v2-captcha`（独立库 `auth_test`，仅集群内） |
+| 镜像构建 | 集群内 kaniko → `img-import` 导入 k3s（`imagePullPolicy: Never`） |
+
+## 1. 日常发布
+
+```bash
+# 1) 构建（kaniko Pod，见 v2/deploy/build-images.sh）
+kubectl -n agent apply -f v2/deploy/k8s/kaniko-server.yaml
+kubectl -n agent exec deploy/img-import -- /usr/local/bin/k3s ctr -n k8s.io images import /workspace/images/auth-server.tar
+
+# 2) 滚动更新
+kubectl -n dustlight rollout restart deploy/auth-v2-auth-server
+kubectl -n dustlight rollout status deploy/auth-v2-auth-server --timeout=180s
+
+# 3) 验证
+curl -s https://auth.dustlight.cn/readyz
+bash v2/server/tests/sweep.sh          # 在 devbox 里跑
+```
+
+Helm 参数有变更时（探针、副本、HPA）：
+
+```bash
+helm upgrade auth-v2 v2/deploy/helm/auth -n dustlight \
+  -f v2/deploy/helm/values-dustlight.yaml \
+  --set autoscaling.enabled=true --set server.publicURL=https://auth.dustlight.cn \
+  --set ingress.enabled=false --set web.service.type=ClusterIP --set web.service.nodePort=null
+```
+
+## 2. 回滚
+
+```bash
+# 镜像回滚：重新导入上一个 tar 后 rollout restart
+# 配置回滚：
+helm -n dustlight history auth-v2
+helm -n dustlight rollback auth-v2 <REVISION>
+# 数据回滚：见第 4 节恢复流程
+```
+
+## 3. 测试
+
+```bash
+bash v2/server/tests/sweep.sh        # smoke/admin_files/settings/password_reset/oidc/phone/security/captcha
+# 期望：SWEEP: all suites passed（152 项）
+```
+
+单客户端接入自检：
+
+```bash
+python3 v2/server/tests/client_check.py https://auth.dustlight.cn <client_id> <redirect_uri> [secret]
+```
+
+## 4. 备份与恢复
+
+| 环节 | 位置 |
+| --- | --- |
+| 每日本地备份 | 节点 `/var/lib/auth-backups`（保留 7 份） |
+| 每日加密上云 | COS `auth-backups/auth-*.dump.enc` + 指针 `latest.dump.enc`（AES-256-GCM） |
+| 密钥 | Secret `auth-backup-key`（key 为 64 位 hex） |
+| 月度演练 | `CronJob auth-restore-drill`，自动恢复到临时库并核对行数 |
+
+手动恢复：
+
+```bash
+kubectl -n dustlight delete pod restore-drill-offsite --ignore-not-found
+kubectl -n dustlight apply -f v2/deploy/k8s/restore-drill-offsite.yaml
+kubectl -n dustlight logs pod/restore-drill-offsite
+```
+
+## 5. 证书
+
+| 环节 | 说明 |
+| --- | --- |
+| 签发 | lego（`v2/deploy/k8s/lego-auth.yaml`），HTTP-01，证书存 `/var/lib/lego-auth` |
+| 续期 | `CronJob auth-cert-renew`（每月 1 日 03:17），续期后自动更新 Secret `auth-dustlight-tls` |
+| 到期检查 | `CronJob auth-cert-check`（每日 06:41），剩余 <14 天则 Job 失败 |
+
+手动续期：`kubectl -n dustlight create job --from=cronjob/auth-cert-renew cert-renew-manual`
+
+## 6. 定时任务一览
+
+| 任务 | 频率 | 失败含义 |
+| --- | --- | --- |
+| `auth-backup` | 02:23 每日 | 备份失败 |
+| `auth-cert-renew` | 1 日 03:17 | 续期失败 |
+| `auth-restore-drill` | 3 日 04:13 | **备份不可恢复** |
+| `auth-sweep` | 05:37 每日 | 功能回归 |
+| `auth-cert-check` | 06:41 每日 | 证书将过期 |
+
+集群没有 Prometheus，告警面就是"Job 失败"，接告警平台时监听这些 CronJob 的 Job 状态即可。
+
+## 7. 故障排查
+
+| 现象 | 先看什么 |
+| --- | --- |
+| 502 / 503 | `kubectl -n dustlight get pods`；`/readyz` 返回体里 `database`/`redis` 哪个 false |
+| 登录 429 | 该账号 5 分钟内失败超 10 次；或入口 IP 限流（默认关闭） |
+| 证书告警 | `kubectl -n dustlight get secret auth-dustlight-tls`；`auth-cert-check` 日志 |
+| 磁盘/备份异常 | 节点 `/var/lib/auth-backups`；`auth-backup` 最近一次 Job |
+| 数据异常 | 直接用 `auth-restore-drill` 的产物核对；必要时按第 4 节恢复 |
+
+## 8. 常见变更
+
+- **改站点名/图标**：控制台「平台设置」，或 `PATCH /v2/admin/settings`、`PUT /v2/admin/site-icon`
+- **加平台管理员**：`INSERT INTO platform_admins(user_id) VALUES (<uid>)`
+- **轮换 COS/SMTP/短信凭据**：改对应 Secret（`cos-credentials` / SMTP / `auth-backup-key`）后 `rollout restart`
+- **关闭注册**：`PATCH /v2/admin/settings {"allow_registration":false}`
+
+## 9. 文档索引
+
+`docs/V2-PARITY-FULL.md` · `CUTOVER-V2.md` · `V1-DECOMMISSION.md` · `CLIENT-INTEGRATION-V2.md` · `SECURITY-REVIEW.md` · `CI-SETUP.md` · `OIDC-CONFORMANCE.md` · `V2-UI-SYSTEM.md` · `V2-ERRORS.md`
