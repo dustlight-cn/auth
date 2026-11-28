@@ -30,6 +30,7 @@ run phone "$BASE"
 run security "$BASE"
 run authorization "$BASE"
 run sessions "$BASE" "${CONSOLE_CLIENT_ID:-console}"
+run tokens "$BASE"
 
 captcha_on=$(python3 - "$CAPTCHA" <<'PY'
 import json, sys, urllib.request

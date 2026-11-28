@@ -953,8 +953,16 @@ pub async fn revoke(
 /// `POST /oauth/introspect` (RFC 7662)
 pub async fn introspect(
     State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
     params: crate::api::Params,
 ) -> Result<Json<Value>> {
+    // RFC 7662 section 2.1: the endpoint is protected and the caller must authenticate.
+    let basic = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    crate::authn::authenticate_client(&state, basic)
+        .await
+        .map_err(|_| ApiError::details(crate::error::code::UNAUTHORIZED, "Client authentication required for introspection"))?;
     let Some(token) = params.get("token").map(|v| v.to_string()) else {
         return Ok(Json(json!({ "active": false })));
     };

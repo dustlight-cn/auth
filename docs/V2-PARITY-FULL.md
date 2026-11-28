@@ -388,3 +388,23 @@ ok  the new password works
 password_reset: pass=14 fail=0（新增 "reset signs out existing sessions"）
 sweep: 10 套件 191 项全绿
 ```
+## 二十三、令牌撤销/自省与 RFC 7662（第二十轮）
+
+新增 `tests/tokens.py`（9 项，已入 sweep）。写测试时发现一个**规范与隐私问题**：
+
+> `POST /oauth/introspect` 完全没有客户端认证——任何人拿到任意 token 就能查到它的 `client_id`、`scope`、`sub`、`username`、`exp`。RFC 7662 §2.1 要求该端点必须保护。
+
+修复：introspect 现在要求客户端认证（HTTP Basic），缺失即 401 `Client authentication required for introspection`。
+
+同时验证了撤销语义（都正确）：
+
+```
+revoke refresh token → 再用该 refresh 兑换 → 400
+revoke access token  → 再用该 access 访问 → 401
+revoke 未知 token    → 200（不泄露是否存在）
+introspect 未知 token → active=false
+```
+
+`smoke.py` 里原来无认证调用 introspect 的两处已改为带客户端凭据。
+
+巡检：11 个套件 **200 项**全绿（40+21+16+14+36+8+6+21+17+9+12）。

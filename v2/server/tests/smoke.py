@@ -215,7 +215,7 @@ def main():
     check(info["sub"] == str(uid), "userinfo sub")
     check(info.get("email") == username + "@example.com", "userinfo email from scope")
 
-    intro = form("/oauth/introspect", {"token": access})
+    intro = form("/oauth/introspect", {"token": access}, basic="%s:%s" % (client_id, client_secret))
     check(intro["active"] is True and intro["client_id"] == client_id, "introspection")
 
     grants = jget("/v2/me/grants", token=user_token)
@@ -255,7 +255,8 @@ def main():
 
     print("== revoke ==")
     form("/oauth/revoke", {"token": refreshed["access_token"]}, basic="%s:%s" % (client_id, client_secret))
-    after = form("/oauth/introspect", {"token": refreshed["access_token"]})
+    after = form("/oauth/introspect", {"token": refreshed["access_token"]},
+                 basic="%s:%s" % (client_id, client_secret))
     check(after["active"] is False, "revoked token is inactive")
 
     grants = jget("/v2/me/grants", token=user_token)
