@@ -163,3 +163,23 @@ uploaded auth-backups/auth-20261128-1648.dump.enc (79166 bytes -> 79194 encrypte
 ```
 
 恢复流程：下载 `.enc` → AES-GCM 解密（nonce 为前 12 字节）→ `pg_restore -Fc`。
+## 九、健康检查端点（第六轮）
+
+原先探针打 `/jwks`，只能证明进程活着，数据库或 Redis 挂了也照样"就绪"。新增两个端点：
+
+| 端点 | 用途 | 行为 |
+| --- | --- | --- |
+| `GET /healthz` | liveness / startup | 直接 200，不查依赖 |
+| `GET /readyz` | readiness | `SELECT 1` + Redis `PING`，任一失败返回 **503** 与 `{"database":bool,"redis":bool}` |
+
+Chart 已改为：startup/liveness 用 `/healthz`，readiness 用 `/readyz`。
+
+验证：
+
+```
+https://auth.dustlight.cn/readyz → 200
+deployment probes → startup /healthz, readiness /readyz, liveness /healthz
+sweep → 8 套件全绿（152 项）
+```
+
+附带修复：helm 升级时 `auth-v2-auth-web` 的 Service 残留了旧的 `nodePort`，导致 `ClusterIP` 校验失败；用 `--set web.service.nodePort=null` 清掉后 release 收敛为 deployed。

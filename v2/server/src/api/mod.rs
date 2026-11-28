@@ -9,6 +9,7 @@ pub mod files;
 pub mod groups;
 pub mod me;
 pub mod password;
+mod health;
 mod phone;
 pub mod settings;
 
@@ -156,6 +157,8 @@ pub fn router(state: SharedState) -> Router {
         )
         // ------------------------------------------------------------ auth
         .route("/v2/auth/config", get(captcha::public_config))
+        .route("/healthz", get(health::healthz))
+        .route("/readyz", get(health::readyz))
         .route("/v2/auth/available", get(auth::available))
         .route("/v2/auth/captcha", get(captcha::issue))
         .route("/v2/auth/register", post(auth::register))

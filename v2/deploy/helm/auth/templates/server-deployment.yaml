@@ -91,15 +91,15 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           startupProbe:
-            httpGet: {path: /jwks, port: http}
+            httpGet: {path: /healthz, port: http}
             periodSeconds: {{ .Values.server.probes.startup.periodSeconds }}
             failureThreshold: {{ .Values.server.probes.startup.failureThreshold }}
           readinessProbe:
-            httpGet: {path: /jwks, port: http}
+            httpGet: {path: /readyz, port: http}
             periodSeconds: {{ .Values.server.probes.readiness.periodSeconds }}
             failureThreshold: {{ .Values.server.probes.readiness.failureThreshold }}
           livenessProbe:
-            httpGet: {path: /jwks, port: http}
+            httpGet: {path: /healthz, port: http}
             periodSeconds: {{ .Values.server.probes.liveness.periodSeconds }}
             failureThreshold: {{ .Values.server.probes.liveness.failureThreshold }}
           resources: {{- toYaml .Values.server.resources | nindent 12 }}

@@ -62,6 +62,13 @@ impl Store {
         Ok(())
     }
 
+    /// Round-trip a PING to Redis; used by the readiness probe.
+    pub async fn ping(&self) -> Result<()> {
+        let mut conn = self.client();
+        let _: String = redis::cmd("PING").query_async(&mut conn).await?;
+        Ok(())
+    }
+
     pub async fn set_text(&self, key: String, value: &str, ttl_ms: i64) -> Result<()> {
         let mut conn = self.client();
         if ttl_ms > 0 {
