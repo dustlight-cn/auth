@@ -228,6 +228,11 @@ pub async fn revoke_session(
     if !repo::revoke_session(&state.db, uuid, user.id).await? {
         return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
     }
+    // access tokens live in Redis until they expire, so remember the revoked session id
+    let _ = state
+        .store
+        .mark_session_revoked(&uuid.to_string(), 24 * 60 * 60 * 1000)
+        .await;
     Ok(Json(json!({ "ok": true })))
 }
 

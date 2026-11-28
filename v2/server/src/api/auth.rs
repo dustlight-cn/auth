@@ -298,6 +298,10 @@ pub async fn logout(State(state): State<SharedState>, principal: Principal) -> R
         if let Ok(uuid) = uuid::Uuid::parse_str(session_id) {
             let _ = repo::revoke_session(&state.db, uuid, principal.user_id().unwrap_or_default())
                 .await;
+            let _ = state
+                .store
+                .mark_session_revoked(&uuid.to_string(), 24 * 60 * 60 * 1000)
+                .await;
         }
     }
     if let Some(refresh) = principal.token.refresh_token.as_ref() {

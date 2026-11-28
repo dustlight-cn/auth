@@ -112,6 +112,35 @@ impl Store {
         Ok(count)
     }
 
+    /// Remember that a session was revoked, so its still cached access tokens are refused.
+    pub async fn mark_session_revoked(&self, session_id: &str, ttl_ms: i64) -> Result<()> {
+        let mut conn = self.client();
+        let key = "v2:revoked_sessions";
+        let _: i64 = redis::cmd("SADD")
+            .arg(key)
+            .arg(session_id)
+            .query_async(&mut conn)
+            .await?;
+        if ttl_ms > 0 {
+            let _: i64 = redis::cmd("PEXPIRE")
+                .arg(key)
+                .arg(ttl_ms)
+                .query_async(&mut conn)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn is_session_revoked(&self, session_id: &str) -> Result<bool> {
+        let mut conn = self.client();
+        let member: i64 = redis::cmd("SISMEMBER")
+            .arg("v2:revoked_sessions")
+            .arg(session_id)
+            .query_async(&mut conn)
+            .await?;
+        Ok(member == 1)
+    }
+
     pub async fn store_access(&self, record: &TokenRecord, ttl_ms: i64) -> Result<()> {
         self.set_json(format!("v2:access:{}", record.access_token), record, ttl_ms)
             .await

@@ -115,6 +115,12 @@ pub async fn load_principal(state: &AppState, token: &str) -> Result<Principal> 
         let _ = state.store.remove_access(token).await;
         return Err(ApiError::unauthenticated("Access token expired"));
     }
+    if let Some(session_id) = record.session_id.as_deref() {
+        if state.store.is_session_revoked(session_id).await.unwrap_or(false) {
+            let _ = state.store.remove_access(token).await;
+            return Err(ApiError::unauthenticated("Session was revoked"));
+        }
+    }
     let app = repo::app_by_id(&state.db, record.app_id)
         .await?
         .ok_or_else(|| ApiError::unauthenticated("Application no longer exists"))?;

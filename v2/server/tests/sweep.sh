@@ -29,6 +29,7 @@ run oidc_conformance "$BASE"
 run phone "$BASE"
 run security "$BASE"
 run authorization "$BASE"
+run sessions "$BASE" "${CONSOLE_CLIENT_ID:-console}"
 
 captcha_on=$(python3 - "$CAPTCHA" <<'PY'
 import json, sys, urllib.request

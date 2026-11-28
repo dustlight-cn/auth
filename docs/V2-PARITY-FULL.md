@@ -324,3 +324,27 @@ SWEEP: all suites passed（173 项：40+21+16+13+36+8+6+21+12）
 ```
 
 这条套件的价值在于：以后任何管理接口漏加管理员校验，或输入校验退化成 500，夜间巡检会直接变红。
+## 二十、会话生命周期测试 + 修复撤销不生效（第十七轮）
+
+新增 `tests/sessions.py`（13 项，已入 sweep 与夜间 CronJob）。写测试时发现一个**真实安全缺陷**：
+
+> `DELETE /v2/me/sessions/{sid}` 只把数据库里的 `sessions.revoked_at` 置位，而访问令牌存在 Redis 里，`load_principal` 从不检查会话状态——被"撤销"的会话，其 access token 仍然可用，直到 15 分钟后自然过期。
+
+修复：
+
+| 位置 | 改动 |
+| --- | --- |
+| `store.rs` | 新增 `mark_session_revoked` / `is_session_revoked`（Redis SET `v2:revoked_sessions`，TTL 24h） |
+| `authn.rs` | `load_principal` 校验会话是否被撤销，命中则删除令牌并返回 401 `Session was revoked` |
+| `me.rs` / `auth.rs` | 撤销单个会话、注销登录时写入撤销标记 |
+
+验证（测试实例）：
+
+```
+sessions: pass=13 fail=0
+  refresh 轮换后旧 refresh 复用 → 400
+  轮换后旧 access token → 401
+  logout 后 token → 401
+  按 sid 撤销后 token → 401（此前是 200）
+sweep: 9 套件 186 项全绿
+```
