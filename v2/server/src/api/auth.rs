@@ -126,6 +126,46 @@ pub async fn register(
 }
 
 /// `POST /v2/auth/login`
+/// Brute-force guard: 10 failed attempts per account per 5 minutes.
+const LOGIN_MAX_FAILURES: i64 = 10;
+const LOGIN_WINDOW_SECONDS: i64 = 300;
+
+async fn login_throttled(state: &SharedState, login: &str) -> bool {
+    let key = format!("v2:loginfail:{}", login.trim().to_lowercase());
+    match state.store.get_text(key).await {
+        Ok(Some(raw)) => raw.parse::<i64>().map(|n| n >= LOGIN_MAX_FAILURES).unwrap_or(false),
+        _ => false,
+    }
+}
+
+async fn note_login_failure(state: &SharedState, login: &str) {
+    let key = format!("v2:loginfail:{}", login.trim().to_lowercase());
+    if let Ok(count) = state
+        .store
+        .incr_with_ttl(key, LOGIN_WINDOW_SECONDS * 1000)
+        .await
+    {
+        if count == 1 {
+            // make sure the very first increment also gets the window
+            let _ = state
+                .store
+                .set_text(
+                    format!("v2:loginfail:{}", login.trim().to_lowercase()),
+                    "1",
+                    LOGIN_WINDOW_SECONDS * 1000,
+                )
+                .await;
+        }
+    }
+}
+
+async fn clear_login_failures(state: &SharedState, login: &str) {
+    let _ = state
+        .store
+        .del_key(format!("v2:loginfail:{}", login.trim().to_lowercase()))
+        .await;
+}
+
 pub async fn login(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -137,10 +177,24 @@ pub async fn login(
         req.captcha_code.as_deref(),
     )
     .await?;
+    if login_throttled(&state, &req.login).await {
+        return Err(ApiError::details(
+            code::TOO_MANY_REQUESTS,
+            "Too many failed sign-in attempts, try again later",
+        ));
+    }
     let user = repo::user_by_login(&state.db, req.login.trim())
-        .await?
-        .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "Invalid username or password"))?;
+        .await
+        .map_err(|error| error)?;
+    let Some(user) = user else {
+        note_login_failure(&state, &req.login).await;
+        return Err(ApiError::details(
+            code::UNAUTHORIZED,
+            "Invalid username or password",
+        ));
+    };
     if !authn::verify_password(&req.password, &user.password_hash) {
+        note_login_failure(&state, &req.login).await;
         let _ = repo::audit(
             &state.db,
             state.ids.next_long(),
@@ -157,6 +211,7 @@ pub async fn login(
             "Invalid username or password",
         ));
     }
+    clear_login_failures(&state, &req.login).await;
     if user.status != USER_ACTIVE {
         return Err(ApiError::details(
             code::UNAUTHORIZED,

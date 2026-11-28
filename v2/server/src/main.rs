@@ -25,6 +25,19 @@ async fn main() {
         }
     };
     auth_server::settings::spawn_refresh(state.clone(), std::time::Duration::from_secs(1));
+    // warn (do not fail) when the seeded root password was never changed
+    if let Ok(Some((hash,))) = sqlx::query_as::<_, (String,)>(
+        "SELECT password_hash FROM users WHERE id = 0",
+    )
+    .fetch_optional(&state.db)
+    .await
+    {
+        if auth_server::authn::verify_password("123456", &hash) {
+            tracing::warn!(
+                "root still uses the seeded password (123456); change it in the console (Security)"
+            );
+        }
+    }
     let app = api::router(state);
     let addr = format!("{host}:{port}");
     let listener = match tokio::net::TcpListener::bind(&addr).await {
