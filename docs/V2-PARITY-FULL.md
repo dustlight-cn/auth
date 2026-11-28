@@ -680,3 +680,25 @@ input#new-password     labelled=true
 ```
 
 （`/` 上那个未命名 input 是隐藏的文件选择器，无需标签。）
+## 三十八、离线与路由加载失败（第三十五轮）
+
+用 CDP 模拟断网后点击导航：地址栏路径变了，但页面**没有任何提示**，用户会以为点击没反应。
+
+原因：路由懒加载的 chunk 拉取失败时 Vue Router 只是中止导航，没人处理 `router.onError`。
+
+修复：在 `router.ts` 注册错误处理，用统一的错误组件提示网络问题。
+
+```ts
+router.onError((error) => {
+  console.error("navigation failed", error);
+  showError(new ApiError("network", 0, { code: -1, message: "navigation failed" }));
+});
+```
+
+验证（断网 → 触发未加载过的路由）：
+
+```
+toast = "无法连接服务器，请检查网络或服务状态"
+```
+
+恢复网络后正常导航。

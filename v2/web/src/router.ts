@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { isSignedIn } from "./auth";
+import { ApiError } from "./api";
+import { showError } from "./errors";
 import MainLayout from "./layouts/MainLayout.vue";
 
 export const router = createRouter({
@@ -29,6 +31,13 @@ export const router = createRouter({
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
+});
+
+// A lazy route chunk can fail to load (offline, deploy while the tab was open). Tell the user
+// instead of leaving the click doing nothing.
+router.onError((error) => {
+  console.error("navigation failed", error);
+  showError(new ApiError("network", 0, { code: -1, message: "navigation failed" }));
 });
 
 router.beforeEach((to) => {
