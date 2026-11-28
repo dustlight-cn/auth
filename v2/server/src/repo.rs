@@ -918,6 +918,34 @@ pub async fn revoke_session(db: &PgPool, id: uuid::Uuid, user_id: i64) -> Result
     Ok(result.rows_affected() > 0)
 }
 
+/// Revoke every session of the user except `keep`, returning the ids that were revoked.
+pub async fn revoke_other_sessions(
+    db: &PgPool,
+    user_id: i64,
+    keep: Option<uuid::Uuid>,
+) -> Result<Vec<uuid::Uuid>> {
+    let rows: Vec<(uuid::Uuid,)> = match keep {
+        Some(keep) => {
+            sqlx::query_as(
+                "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL RETURNING id",
+            )
+            .bind(user_id)
+            .bind(keep)
+            .fetch_all(db)
+            .await?
+        }
+        None => {
+            sqlx::query_as(
+                "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id",
+            )
+            .bind(user_id)
+            .fetch_all(db)
+            .await?
+        }
+    };
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
 pub async fn audit(
     db: &PgPool,
     id: i64,

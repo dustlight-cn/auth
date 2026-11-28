@@ -348,3 +348,25 @@ sessions: pass=13 fail=0
   按 sid 撤销后 token → 401（此前是 200）
 sweep: 9 套件 186 项全绿
 ```
+## 二十一、改密后强制其他设备下线（第十八轮）
+
+延续上一轮的会话审计，发现改密不会踢掉其他会话：`PUT /v2/me/password` 只更新密码哈希。
+
+已实现：
+
+| 行为 | 说明 |
+| --- | --- |
+| 改密成功后 | 撤销该用户**除当前会话外**的所有会话，并在 Redis 写入撤销标记（TTL 24h） |
+| 当前会话 | 保持可用，浏览器不会在改密后立刻掉线 |
+| 其他设备 | 下一个请求即 401，需要重新登录 |
+
+新增断言（`tests/sessions.py` 现在 17 项）：
+
+```
+ok  password can be changed (200)
+ok  current session keeps working
+ok  other sessions are signed out (401)
+ok  the new password works
+```
+
+集群内巡检：10 个套件 **190 项**全绿（40+21+16+13+36+8+6+21+17+12）。

@@ -116,6 +116,22 @@ def main():
         status, _ = call("GET", "/v2/me", token=active["access_token"])
         check(status == 401, f"revoked session's token is rejected ({status})")
 
+    print("== password change ==")
+    status, body = call("POST", "/v2/auth/login", {"login": user, "password": password})
+    a = json_of(body)
+    status, body = call("POST", "/v2/auth/login", {"login": user, "password": password})
+    b = json_of(body)
+    status, _ = call("PUT", "/v2/me/password",
+                     {"old_password": password, "new_password": "Nw8$kLp3Qz"},
+                     token=a.get("access_token"))
+    check(status == 200, f"password can be changed ({status})")
+    status, _ = call("GET", "/v2/me", token=a.get("access_token"))
+    check(status == 200, "current session keeps working")
+    status, _ = call("GET", "/v2/me", token=b.get("access_token"))
+    check(status == 401, f"other sessions are signed out ({status})")
+    status, _ = call("POST", "/v2/auth/login", {"login": user, "password": "Nw8$kLp3Qz"})
+    check(status == 200, "the new password works")
+
     print(f"\nRESULT: pass={PASS} fail={FAIL}")
     return 0 if FAIL == 0 else 1
 

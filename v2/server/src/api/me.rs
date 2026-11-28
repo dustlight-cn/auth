@@ -106,6 +106,20 @@ pub async fn change_password(
     }
     let hash = authn::hash_password(&req.new_password)?;
     repo::update_user_password(&state.db, user.id, &hash).await?;
+    // a password change should sign the user out everywhere else
+    let keep = principal
+        .token
+        .session_id
+        .as_deref()
+        .and_then(|sid| uuid::Uuid::parse_str(sid).ok());
+    if let Ok(revoked) = repo::revoke_other_sessions(&state.db, user.id, keep).await {
+        for sid in revoked {
+            let _ = state
+                .store
+                .mark_session_revoked(&sid.to_string(), 24 * 60 * 60 * 1000)
+                .await;
+        }
+    }
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),
