@@ -98,6 +98,9 @@ pub async fn change_password(
     }
     let re = regex::Regex::new(&state.cfg.rules.password)
         .map_err(|e| ApiError::internal(format!("bad password pattern: {e}")))?;
+    if let Some(reason) = crate::authn::weak_password(&req.new_password, &user.username) {
+        return Err(ApiError::input_invalid(reason));
+    }
     if !re.is_match(&req.new_password) {
         return Err(ApiError::new(code::PASSWORD_INVALID));
     }

@@ -64,8 +64,8 @@ try:
     check(settings["allow_registration"] is True, "registration is open")
 
     username = f"set{suffix}"
-    call("POST", "/v2/auth/register", body={"username": username, "password": "Passw0rd!"}, expect=200)
-    _, plain = call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=200)
+    call("POST", "/v2/auth/register", body={"username": username, "password": "Tq7#vLm2pR"}, expect=200)
+    _, plain = call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=200)
     call("GET", "/v2/admin/settings", token=plain["access_token"], expect=403)
     check(True, "only platform admins can read the settings")
 
@@ -76,17 +76,17 @@ try:
 
     print("== registration switch ==")
     call("PATCH", "/v2/admin/settings", body={"allow_registration": False}, token=token, expect=200)
-    call("POST", "/v2/auth/register", body={"username": f"closed{suffix}", "password": "Passw0rd!"}, expect=403)
+    call("POST", "/v2/auth/register", body={"username": f"closed{suffix}", "password": "Tq7#vLm2pR"}, expect=403)
     check(True, "registration is refused when disabled")
     call("PATCH", "/v2/admin/settings", body={"allow_registration": True}, token=token, expect=200)
-    call("POST", "/v2/auth/register", body={"username": f"open{suffix}", "password": "Passw0rd!"}, expect=200)
+    call("POST", "/v2/auth/register", body={"username": f"open{suffix}", "password": "Tq7#vLm2pR"}, expect=200)
     check(True, "registration works again")
 
     print("== password length ==")
     call("PATCH", "/v2/admin/settings", body={"password_min_length": 12}, token=token, expect=200)
-    call("POST", "/v2/auth/register", body={"username": f"short{suffix}", "password": "Passw0rd!"}, expect=400)
+    call("POST", "/v2/auth/register", body={"username": f"short{suffix}", "password": "Tq7#vLm2pR"}, expect=400)
     check(True, "too short passwords are rejected with the new minimum")
-    call("POST", "/v2/auth/register", body={"username": f"long{suffix}", "password": "Passw0rd!Long"}, expect=200)
+    call("POST", "/v2/auth/register", body={"username": f"long{suffix}", "password": "Tq7#vLm2pRLong"}, expect=200)
     check(True, "long enough passwords are accepted")
     call("PATCH", "/v2/admin/settings", body={"password_min_length": 8}, token=token, expect=200)
 

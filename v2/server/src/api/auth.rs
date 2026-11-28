@@ -85,6 +85,9 @@ pub async fn register(
         &req.password,
         code::PASSWORD_INVALID,
     )?;
+    if let Some(reason) = crate::authn::weak_password(&req.password, &req.username) {
+        return Err(ApiError::input_invalid(reason));
+    }
     if (req.password.chars().count() as i64) < settings.password_min_length {
         return Err(ApiError::details(
             code::PASSWORD_INVALID,

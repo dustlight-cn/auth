@@ -41,8 +41,8 @@ def call(method, path, body=None, token=None, expect=None):
 suffix = int(time.time()) % 1000000
 username = f"pwreset{suffix}"
 email = f"{username}@example.com"
-old_password = "OldPassw0rd!"
-new_password = "NewPassw0rd!"
+old_password = "OldTq7#vLm2pR"
+new_password = "Nw8$kLp3Qz"
 
 call("POST", "/v2/auth/register", body={"username": username, "password": old_password, "email": email}, expect=200)
 

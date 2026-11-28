@@ -72,3 +72,17 @@ CSP 上线后控制台实测：登录页两个输入框、按钮、Google Sans �
 登录（按账号）→ 第 11 次 429
 sweep → 8 个套件全绿（149 项）
 ```
+## 七、第四轮：密码强度与 CORS
+
+| 项目 | 处理 | 验证 |
+| --- | --- | --- |
+| 弱口令 | 注册/改密新增强度校验：少于 8 位、命中常见口令表（30+ 条）、包含用户名、字符种类少于 3 | `password` → 400「too common」；`aaaaaaaa` → 400「too simple」；`pokemon123`（用户名 pokemon）→ 400「must not contain the username」；强密码可注册 |
+| CORS 凭据 | 去掉 `Access-Control-Allow-Credentials`：API 认证只用 Bearer token，不需要跨域带 cookie | 预检响应头仍在，但不再返回 Allow-Credentials |
+| 测试适配 | 套件里的口令从 `Passw0rd!` 换成 `Tq7#vLm2pR`（旧口令本就在常见表里） | sweep 全绿 |
+
+巡检结果（集群内）：
+
+```
+smoke 40 · admin_files 21 · settings 16 · password_reset 13
+oidc 36 · phone 8 · security 6 · captcha 12  = 152 项
+```

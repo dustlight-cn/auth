@@ -36,9 +36,9 @@ def main():
     suffix = str(int(time.time()))
     username = f"phone{suffix}"
     phone = "139" + suffix[-8:]
-    _, reg = call("POST", "/v2/auth/register", {"username": username, "password": "Passw0rd!"})
+    _, reg = call("POST", "/v2/auth/register", {"username": username, "password": "Tq7#vLm2pR"})
     check(bool(reg), "user registered")
-    _, login = call("POST", "/v2/auth/login", {"login": username, "password": "Passw0rd!"})
+    _, login = call("POST", "/v2/auth/login", {"login": username, "password": "Tq7#vLm2pR"})
     token = login["access_token"]
 
     print("== send code ==")
@@ -57,9 +57,9 @@ def main():
 
     print("== reset password ==")
     _, reset_code = call("POST", "/v2/auth/phone/code", {"phone": phone, "purpose": "reset"}, token=token)
-    _, reset = call("POST", "/v2/auth/phone/reset", {"phone": phone, "code": reset_code["code"], "password": "NewPassw0rd!"})
+    _, reset = call("POST", "/v2/auth/phone/reset", {"phone": phone, "code": reset_code["code"], "password": "Nw8$kLp3Qz"})
     check(reset.get("ok") is True, "password reset through SMS")
-    call("POST", "/v2/auth/login", {"login": username, "password": "NewPassw0rd!"})
+    call("POST", "/v2/auth/login", {"login": username, "password": "Nw8$kLp3Qz"})
     check(True, "login works with the new password")
 
     print(f"\nRESULT: pass={PASS} fail={FAIL}")

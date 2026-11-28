@@ -117,7 +117,6 @@ async fn not_found() -> impl IntoResponse {
 pub fn router(state: SharedState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::mirror_request())
-        .allow_credentials(true)
         .allow_methods([
             axum::http::Method::GET,
             axum::http::Method::POST,

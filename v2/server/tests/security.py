@@ -41,6 +41,16 @@ def main():
     check(429 in codes, "repeated failures are throttled with 429")
     check(codes.count(429) >= 1 and codes.index(429) >= 8, "throttle kicks in after several tries")
 
+    print("== weak passwords ==")
+    suffix = str(int(time.time()))[-6:]
+    _, body, _ = call("POST", "/v2/auth/register", {"username": "weak" + suffix, "password": "password"})
+    status, raw, _ = call("POST", "/v2/auth/register", {"username": "weak1" + suffix, "password": "password"})
+    check(status == 400, "a common password is rejected")
+    status, _, _ = call("POST", "/v2/auth/register", {"username": "weak2" + suffix, "password": "aaaaaaaa"})
+    check(status == 400, "a too-simple password is rejected")
+    status, _, _ = call("POST", "/v2/auth/register", {"username": "weak3" + suffix, "password": "weak3" + suffix + "123"})
+    check(status == 400, "a password containing the username is rejected")
+
     if BASE.startswith("https://"):
         print("== security headers ==")
         _, _, headers = call("GET", "/")

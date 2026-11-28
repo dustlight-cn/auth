@@ -18,6 +18,36 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
     bcrypt::verify(password, hash).unwrap_or(false)
 }
 
+/// Very common passwords rejected even when they satisfy the length policy.
+const COMMON_PASSWORDS: &[&str] = &[
+    "password", "password1", "password12", "passw0rd", "passw0rd!", "12345678", "123456789",
+    "1234567890", "qwertyui", "qwerty123", "abc12345", "11111111", "00000000", "iloveyou",
+    "admin123", "letmein1", "welcome1", "monkey12", "dragon12", "football", "baseball",
+    "sunshine", "princess", "shadow12", "superman", "trustno1", "qazwsx12", "1qaz2wsx",
+    "zaq12wsx", "asdfghjk", "woaini1314", "5201314520", "a1234567", "1234567a",
+];
+
+/// Returns a reason when the password is too weak, independently of the length policy.
+pub fn weak_password(password: &str, username: &str) -> Option<&'static str> {
+    let length = password.chars().count();
+    if length < 8 {
+        return Some("Password must be at least 8 characters");
+    }
+    let lower = password.to_lowercase();
+    if COMMON_PASSWORDS.contains(&lower.as_str()) {
+        return Some("This password is too common");
+    }
+    let user = username.trim().to_lowercase();
+    if !user.is_empty() && (lower.contains(&user) || user.contains(&lower)) {
+        return Some("Password must not contain the username");
+    }
+    let distinct: std::collections::HashSet<char> = password.chars().collect();
+    if distinct.len() < 3 {
+        return Some("Password is too simple");
+    }
+    None
+}
+
 /// Authenticated caller: an access token plus the loaded user (if the token is not client-only).
 #[derive(Clone)]
 pub struct Principal {

@@ -51,36 +51,36 @@ check(isinstance(cap.get("code"), str), "dev mode exposes the answer")
 print("== login without captcha still works when disabled ==")
 suffix = int(time.time()) % 1000000
 username = f"cap{suffix}"
-call(PUBLIC, "POST", "/v2/auth/register", body={"username": username, "password": "Passw0rd!"}, expect=200)
-call(PUBLIC, "POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=200)
+call(PUBLIC, "POST", "/v2/auth/register", body={"username": username, "password": "Tq7#vLm2pR"}, expect=200)
+call(PUBLIC, "POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=200)
 check(True, "login works without a captcha when disabled")
 
 print("== enforced instance ==")
 status, cfg = call(CAPTCHA, "GET", "/v2/auth/config", expect=200)
 check(cfg["captcha_enabled"] is True, "captcha is enabled on the enforcing instance")
-status, body = call(CAPTCHA, "POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=400)
+status, body = call(CAPTCHA, "POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=400)
 check(body.get("code") == 1006, "missing captcha rejected with code 1006")
 
 status, cap = call(CAPTCHA, "GET", "/v2/auth/captcha", expect=200)
 status, body = call(CAPTCHA, "POST", "/v2/auth/login", body={
-    "login": username, "password": "Passw0rd!", "captcha_id": cap["id"], "captcha_code": "wrong",
+    "login": username, "password": "Tq7#vLm2pR", "captcha_id": cap["id"], "captcha_code": "wrong",
 }, expect=400)
 check(body.get("code") == 1006, "wrong captcha rejected")
 
 status, cap = call(CAPTCHA, "GET", "/v2/auth/captcha", expect=200)
 status, login = call(CAPTCHA, "POST", "/v2/auth/login", body={
-    "login": username, "password": "Passw0rd!", "captcha_id": cap["id"], "captcha_code": cap["code"],
+    "login": username, "password": "Tq7#vLm2pR", "captcha_id": cap["id"], "captcha_code": cap["code"],
 }, expect=200)
 check("access_token" in login, "correct captcha accepted")
 
 call(CAPTCHA, "POST", "/v2/auth/login", body={
-    "login": username, "password": "Passw0rd!", "captcha_id": cap["id"], "captcha_code": cap["code"],
+    "login": username, "password": "Tq7#vLm2pR", "captcha_id": cap["id"], "captcha_code": cap["code"],
 }, expect=400)
 check(True, "captcha is single use")
 
 status, cap = call(CAPTCHA, "GET", "/v2/auth/captcha", expect=200)
 call(CAPTCHA, "POST", "/v2/auth/register", body={
-    "username": f"capr{suffix}", "password": "Passw0rd!",
+    "username": f"capr{suffix}", "password": "Tq7#vLm2pR",
     "captcha_id": cap["id"], "captcha_code": cap["code"],
 }, expect=200)
 check(True, "registration also requires (and accepts) a captcha")

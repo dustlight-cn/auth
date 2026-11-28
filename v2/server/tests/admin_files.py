@@ -74,8 +74,8 @@ check(True, "removed avatar returns 404")
 print("== admin users ==")
 suffix = int(time.time()) % 1000000
 username = f"adm{ suffix }"
-call("POST", "/v2/auth/register", body={"username": username, "password": "Passw0rd!", "email": f"{username}@example.com"}, expect=200)
-user_login = json.loads(call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=200)[2])
+call("POST", "/v2/auth/register", body={"username": username, "password": "Tq7#vLm2pR", "email": f"{username}@example.com"}, expect=200)
+user_login = json.loads(call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=200)[2])
 user_token = user_login["access_token"]
 uid = user_login["user"]["uid"]
 
@@ -87,10 +87,10 @@ call("GET", "/v2/admin/users", token=user_token, expect=403)
 check(True, "normal user cannot list users")
 
 call("PATCH", f"/v2/admin/users/{uid}", body={"status": "disabled"}, token=root_token, expect=200)
-call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=401)
+call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=401)
 check(True, "disabled user cannot log in")
 call("PATCH", f"/v2/admin/users/{uid}", body={"status": "active"}, token=root_token, expect=200)
-call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=200)
+call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=200)
 check(True, "re-enabled user can log in again")
 call("PATCH", f"/v2/admin/users/{root_uid}", body={"status": "disabled"}, token=root_token, expect=400)
 check(True, "admin cannot disable themselves")
@@ -98,7 +98,7 @@ check(True, "admin cannot disable themselves")
 print("== delete user ==")
 call("DELETE", f"/v2/admin/users/{uid}", token=root_token, expect=200)
 check(True, "admin can delete a user")
-call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=401)
+call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=401)
 check(True, "deleted user can no longer sign in")
 call("DELETE", f"/v2/admin/users/{uid}", token=root_token, expect=404)
 check(True, "deleting again returns 404")
@@ -117,8 +117,8 @@ status, _, payload, ctype = call("GET", f"/v2/apps/{aid}/logo", expect=200)
 check(ctype == "image/png" and len(payload) > 50, "app logo served")
 # a user that exists but is not a member of the owning group still must be refused
 other = f"other{suffix}"
-call("POST", "/v2/auth/register", body={"username": other, "password": "Passw0rd!"}, expect=200)
-_, other_login, _, _ = call("POST", "/v2/auth/login", body={"login": other, "password": "Passw0rd!"}, expect=200)
+call("POST", "/v2/auth/register", body={"username": other, "password": "Tq7#vLm2pR"}, expect=200)
+_, other_login, _, _ = call("POST", "/v2/auth/login", body={"login": other, "password": "Tq7#vLm2pR"}, expect=200)
 call("PUT", f"/v2/apps/{aid}/logo", raw=png_bytes(4), content_type="image/png", token=other_login["access_token"], expect=403)
 check(True, "non member cannot change the logo")
 call("PUT", f"/v2/users/{root_uid}/avatar", raw=png_bytes(4), content_type="image/png", token=user_token, expect=401)

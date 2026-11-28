@@ -87,7 +87,7 @@ def main():
 
     print("== auth ==")
     status, payload, _ = call("POST", "/v2/auth/register", body={
-        "username": username, "password": "Passw0rd!", "email": username + "@example.com",
+        "username": username, "password": "Tq7#vLm2pR", "email": username + "@example.com",
     }, expect=200)
     user = json.loads(payload)["user"]
     check(user["username"] == username, "register creates the user")
@@ -122,7 +122,7 @@ def main():
     members = json.loads(call("GET", "/v2/groups/%d/members" % gid, token=token, expect=200)[1])
     check(any(m["username"] == username for m in members), "member added")
 
-    user_login = json.loads(call("POST", "/v2/auth/login", body={"login": username, "password": "Passw0rd!"}, expect=200)[1])
+    user_login = json.loads(call("POST", "/v2/auth/login", body={"login": username, "password": "Tq7#vLm2pR"}, expect=200)[1])
     user_token = user_login["access_token"]
     check(any(g["slug"] == group_slug for g in user_login["user"]["groups"]), "member sees the group on login")
     jget("/v2/groups/%d" % gid, token=user_token)
