@@ -80,4 +80,19 @@ metadata: {name: auth-web, namespace: agent}
 spec:
   type: NodePort
   selector: {app: auth-web}
-  ports: [{name: http, port: 80, targetPort: 80, nodePort: 30703}]
+  ports: [{name: http, port: 80, targetPort: 80, nodePort: 30703}]# ---------------------------------------------------------------------------
+# Object storage (applied to the live deployment with `kubectl patch`, kept out of
+# the manifest above so this file stays a valid, directly applicable YAML):
+#
+#   kubectl create secret generic auth-v2-storage -n agent \
+#     --from-literal=access-key=<COS SecretId> --from-literal=secret-key=<COS SecretKey>
+#
+#   env:
+#     AUTH_STORAGE_MODE=s3
+#     AUTH_S3_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
+#     AUTH_S3_REGION=ap-guangzhou
+#     AUTH_S3_BUCKET=auth-1251585190
+#     AUTH_S3_PREFIX=upload/auth-v2/     # v1 used upload/auth/, so nothing collides
+#     AUTH_S3_PATH_STYLE=0               # virtual hosted style for COS
+#     AUTH_S3_ACCESS_KEY / AUTH_S3_SECRET_KEY  -> secretKeyRef auth-v2-storage
+# ---------------------------------------------------------------------------
