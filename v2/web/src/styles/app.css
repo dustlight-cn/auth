@@ -462,6 +462,14 @@ a:hover { color: var(--blue-hover); }
 .field__hint { font-size: var(--font-12); color: var(--ink-3); }
 .field__grid { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .field__grid + * { margin-top: var(--sp-4); }
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--border);
+}
 
 .input {
   width: 100%;

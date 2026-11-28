@@ -11,14 +11,14 @@
           <label class="field__label">{{ t("settings.passwordMinLength") }}</label>
           <input v-model.number="form.password_min_length" class="input input--short" type="number" min="6" max="72" />
         </div>
-        <div class="split">
+        <div class="setting-row">
           <div class="grow">
             <div class="info-row__label">{{ t("settings.allowRegistration") }}</div>
             <div class="info-row__value">{{ t("settings.allowRegistrationHint") }}</div>
           </div>
           <q-toggle v-model="form.allow_registration" dense />
         </div>
-        <div class="split">
+        <div class="setting-row">
           <div class="grow">
             <div class="info-row__label">{{ t("settings.captchaEnabled") }}</div>
             <div class="info-row__value">{{ t("settings.captchaHint") }}</div>

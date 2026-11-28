@@ -637,3 +637,19 @@ GET /v2/openapi.json → 66 个 operation，英文摘要 0 个
 ```
 
 同时检查了 `/organizations/:gid/apps`、`/members`、`/admin/settings`、`/grants`：均无横向溢出、标题正确。
+## 三十六、平台设置页排版（第三十三轮）
+
+平台设置里两个开关原来是 `.split`（纯 flex 两端对齐），视觉上标签与开关之间没有分隔、开关悬在右边缘，看起来像没对齐。
+
+改为 `.setting-row`：上下内边距 + 顶部细分隔线 + 垂直居中。
+
+```css
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border);
+}
+```
+
+验证（1440×950）：两行开关均有 1px 分隔线、开关与文案垂直居中、无横向溢出。
+
+同时看过 `/grants`（空状态居中、文案完整）与 `/organizations/:gid/members`：布局正常。
