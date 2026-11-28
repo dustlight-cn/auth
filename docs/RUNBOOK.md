@@ -98,6 +98,24 @@ kubectl -n dustlight logs pod/restore-drill-offsite
 
 集群没有 Prometheus，告警面就是"Job 失败"，接告警平台时监听这些 CronJob 的 Job 状态即可。
 
+## 6.5 单节点依赖（重要）
+
+`dustlight` 里 v2 的所有工作负载都固定在 **node-3**（`nodeSelector: kubernetes.io/hostname: node-3`）。这是有意为之，代价需要知情：
+
+| 依赖点 | 为什么在 node-3 | node-3 不可用时会怎样 |
+| --- | --- | --- |
+| 镜像 | 构建后只在 node-3 导入 k3s（`imagePullPolicy: Never`） | 其他节点拉不到镜像，Pod 起不来 |
+| 证书文件 | lego 证书目录是 hostPath `/var/lib/lego-auth` | Secret 仍在，证书不受影响；但续期需要该目录 |
+| 本地备份 | `/var/lib/auth-backups` 保留最近 7 份 | 最近本地备份丢失；COS 上的加密备份不受影响 |
+
+**如果 node-3 宕机**，恢复顺序：
+
+1. 在可用节点上用 kaniko 重建镜像（`v2/deploy/build-images.sh` 改 nodeSelector），或把工作负载的 nodeSelector 指向新节点；
+2. 用 COS 上的加密备份恢复数据库（流程见 `v2/deploy/k8s/restore-drill-offsite.yaml`）；
+3. 证书：Secret `auth-dustlight-tls` 已存在即可继续服务；续期前需把证书目录放到新节点，或用 lego 重新签发一次（注意 LE 频率限制）。
+
+**中期建议**：把镜像推到 registry（见 `CI-SETUP.md` 的 GitLab Registry 方案），即可去掉 `imagePullPolicy: Never` 与节点绑定，实现多节点容灾。
+
 ## 7. 故障排查
 
 | 现象 | 先看什么 |
@@ -118,3 +136,4 @@ kubectl -n dustlight logs pod/restore-drill-offsite
 ## 9. 文档索引
 
 `docs/V2-PARITY-FULL.md` · `CUTOVER-V2.md` · `V1-DECOMMISSION.md` · `CLIENT-INTEGRATION-V2.md` · `SECURITY-REVIEW.md` · `CI-SETUP.md` · `OIDC-CONFORMANCE.md` · `V2-UI-SYSTEM.md` · `V2-ERRORS.md`
+
