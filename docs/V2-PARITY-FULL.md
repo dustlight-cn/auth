@@ -216,3 +216,13 @@ restore drill passed
 ```
 
 现在 5 个定时任务：backup / restore-drill / cert-renew / cert-check / sweep。
+## 十二、文档一致性校验（第九轮）
+
+新增 `v2/tools/check_docs.py`：扫描 `docs/*.md`（跳过 v1 遗留且不再维护的页面）与两个 README，检查
+
+- Markdown 相对链接是否指向存在的文件；
+- 反引号里引用的仓库路径（`v2/...`、`docs/...`）是否存在。
+
+结果：**17 个文件，0 断链、0 缺失路径**。
+
+同时补上了 `v2/deploy/build-images.sh`（集群内 kaniko 构建 server/web 并导入 k3s 的封装，之前文档引用了它但文件不存在）。
