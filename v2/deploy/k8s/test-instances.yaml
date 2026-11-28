@@ -1,0 +1,26 @@
+# Test-only instances used by the API suites (not exposed through the ingress).
+#
+#   auth-v2-test     dev codes on, captcha off -> smoke / admin_files / settings / password_reset / oidc / phone
+#   auth-v2-captcha  dev codes on, captcha on  -> the "enforcing" side of captcha.py
+#
+# Both share the auth_test database (its own, so the production data stays clean) and use
+# different Redis databases. Production (auth-v2-auth-server) has AUTH_DEV_EXPOSE_CODES unset.
+#
+# Deploy:
+#   kubectl -n dustlight apply -f v2/deploy/k8s/test-instances.yaml
+# Run:
+#   python3 v2/server/tests/smoke.py        http://auth-v2-test.dustlight.svc.cluster.local:8080
+#   python3 v2/server/tests/captcha.py      http://auth-v2-test...:8080 http://auth-v2-captcha...:8080
+apiVersion: v1
+kind: Service
+metadata: {name: auth-v2-test, namespace: dustlight}
+spec:
+  selector: {app: auth-v2-test}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: auth-v2-captcha, namespace: dustlight}
+spec:
+  selector: {app: auth-v2-captcha}
+  ports: [{name: http, port: 8080, targetPort: 8080}]

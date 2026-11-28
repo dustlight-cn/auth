@@ -78,3 +78,20 @@
 | 应用附加信息 | apps.additional_information，已在应用响应中返回 |
 | 证书 | Let's Encrypt（lego 签发），到期 2027-02-26；续期 CronJob auth-cert-renew（每月 1 日 03:17，renew 后自动更新 Secret） |
 | 访问 | https://auth.dustlight.cn（严格 TLS 通过），OIDC issuer 同域名 |
+## 测试环境
+
+生产实例（`auth-v2-auth-server`）不带 `AUTH_DEV_EXPOSE_CODES`，验证码不会在响应里回显。
+
+| 实例 | 用途 | 配置 |
+| --- | --- | --- |
+| `auth-v2-auth-server` | 生产（ingress `auth.dustlight.cn`） | 无 dev codes |
+| `auth-v2-test` | 功能回归 | dev codes on、captcha off、库 `auth_test` |
+| `auth-v2-captcha` | 验证码套件的 enforcing 端 | dev codes on、`AUTH_CAPTCHA_ENABLED=1`、同一 `auth_test` 库 |
+
+```bash
+python3 v2/server/tests/smoke.py   http://auth-v2-test.dustlight.svc.cluster.local:8080
+python3 v2/server/tests/captcha.py http://auth-v2-test.dustlight.svc.cluster.local:8080 \
+                                   http://auth-v2-captcha.dustlight.svc.cluster.local:8080
+```
+
+结果：smoke 40、admin_files 21、settings 16、password_reset 13、oidc 36、phone 8、captcha 12 = 146 项全绿。
