@@ -158,6 +158,9 @@ pub struct App {
     pub client_id: String,
     pub name: String,
     pub description: Option<String>,
+    /// Free-form metadata carried over from v1 (`additionalInformation`).
+    #[serde(default)]
+    pub additional_information: serde_json::Value,
     pub owner: AppOwner,
     pub redirect_uris: Vec<String>,
     pub grant_types: Vec<String>,

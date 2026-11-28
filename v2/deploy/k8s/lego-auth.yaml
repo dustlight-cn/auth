@@ -1,0 +1,41 @@
+# One-shot certificate issuance for auth.dustlight.cn through Let's Encrypt (lego).
+#
+# cert-manager could not finish HTTP-01 here: its ACME polling kept timing out and the solver
+# pod was not ready when Let's Encrypt validated. lego keeps its own HTTP server and completes
+# the challenge in a few seconds, so the certificate is issued by this job instead; the result
+# is stored on the node (/var/lib/lego-auth) and installed as the auth-dustlight-tls Secret.
+#
+# Renewal: re-run this pod monthly (or on a CronJob); lego reuses the account and only renews
+# when the certificate is close to expiry.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lego-auth
+  namespace: dustlight
+  labels: {app: lego-auth}
+spec:
+  nodeSelector: {kubernetes.io/hostname: node-3}
+  restartPolicy: Never
+  containers:
+    - name: lego
+      image: goacme/lego:v4.20.4
+      args:
+        - --accept-tos
+        - --email=hansin@dustlight.cn
+        - --domains=auth.dustlight.cn
+        - --http
+        - --http.port=:8080
+        - --path=/data
+        - --server=https://acme-v02.api.letsencrypt.org/directory
+        - run
+      volumeMounts: [{name: data, mountPath: /data}]
+  volumes:
+    - name: data
+      hostPath: {path: /var/lib/lego-auth, type: DirectoryOrCreate}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lego-auth, namespace: dustlight}
+spec:
+  selector: {app: lego-auth}
+  ports: [{name: http, port: 80, targetPort: 8080}]

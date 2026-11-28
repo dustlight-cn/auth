@@ -503,6 +503,7 @@ pub struct AppRow {
     pub owner_id: i64,
     pub name: String,
     pub description: Option<String>,
+    pub additional_information: serde_json::Value,
     pub redirect_uris: Vec<String>,
     pub grant_types: Vec<String>,
     pub scopes: Vec<String>,
@@ -518,8 +519,8 @@ pub struct AppRow {
 
 const APP_COLUMNS: &str =
     "id, client_id, client_secret_hash, owner_type, owner_id, name, description, \
-     redirect_uris, grant_types, scopes, is_public, access_token_ttl, refresh_token_ttl, logo_key, \
-     status, created_by, created_at, updated_at";
+     additional_information, redirect_uris, grant_types, scopes, is_public, access_token_ttl, \
+     refresh_token_ttl, logo_key, status, created_by, created_at, updated_at";
 
 impl AppRow {
     pub fn owner_kind(&self) -> OwnerType {
@@ -538,6 +539,7 @@ impl AppRow {
                 name: owner_name,
                 slug: owner_slug,
             },
+            additional_information: self.additional_information.clone(),
             redirect_uris: self.redirect_uris.clone(),
             grant_types: self.grant_types.clone(),
             scopes: self.scopes.clone(),
