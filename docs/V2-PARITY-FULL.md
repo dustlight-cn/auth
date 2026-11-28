@@ -653,3 +653,30 @@ GET /v2/openapi.json → 66 个 operation，英文摘要 0 个
 验证（1440×950）：两行开关均有 1px 分隔线、开关与文案垂直居中、无横向溢出。
 
 同时看过 `/grants`（空状态居中、文案完整）与 `/organizations/:gid/members`：布局正常。
+## 三十七、无障碍与表单可用性（第三十四轮）
+
+对控制台做无障碍扫描（检查只有图标的按钮是否有可读名称、输入框是否有标签/占位）：
+
+```
+图标按钮无可读名称：0（/、/security、/organizations、/admin/users）
+输入框缺标签：2 处 —— 「安全」页的「当前密码」「新密码」
+```
+
+两个密码框上方有可见文字，但 `<label>` 没有和 `<input>` 关联，屏幕阅读器读不出、点击标签也不会聚焦输入框。
+
+修复：加 `for`/`id` 关联。
+
+```html
+<label class="field__label" for="current-password">当前密码</label>
+<input id="current-password" type="password" autocomplete="current-password" />
+```
+
+验证：
+
+```
+input#current-password labelled=true
+input#new-password     labelled=true
+点击标签可聚焦输入框 = true
+```
+
+（`/` 上那个未命名 input 是隐藏的文件选择器，无需标签。）

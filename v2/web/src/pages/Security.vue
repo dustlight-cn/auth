@@ -3,12 +3,12 @@
     <SectionCard :title="t('account.password')" :description="t('account.passwordHint')">
       <div class="two-col">
         <div class="field">
-          <label class="field__label">{{ t("account.oldPassword") }}</label>
-          <input v-model="password.old_password" class="input" type="password" autocomplete="current-password" />
+          <label class="field__label" for="current-password">{{ t("account.oldPassword") }}</label>
+          <input id="current-password" v-model="password.old_password" class="input" type="password" autocomplete="current-password" />
         </div>
         <div class="field">
-          <label class="field__label">{{ t("account.newPassword") }}</label>
-          <input v-model="password.new_password" class="input" type="password" autocomplete="new-password" />
+          <label class="field__label" for="new-password">{{ t("account.newPassword") }}</label>
+          <input id="new-password" v-model="password.new_password" class="input" type="password" autocomplete="new-password" />
         </div>
       </div>
       <template #footer>
