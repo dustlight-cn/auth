@@ -19,6 +19,9 @@
 - 控制台页面冒烟：0 控制台异常、0 失败请求、桌面与 320/360/390 宽度均无横向溢出
 - 数据：55 用户 / 109 组织 / 110 应用 / 152 成员，与 v1 字段级对齐（含 root 的密码与头像）
 - 验证码：`captcha_mode=builtin`、`captcha_enabled=true`，登录/注册实测通过（一次性校验）
+- Redis / PostgreSQL 单实例重启均能自动恢复（实测 8–10 秒，不需重启应用）
+- 滚动发布零中断（preStop + SIGQUIT，实测 150/150 成功）
+- 一分钟体检：`v2/tools/healthcheck.sh`（端点 / TLS / discovery / 鉴权）
 - 单元测试 13 项、`clippy` 零告警、`cargo fmt`、前端样式门禁通过
 
 ## 3. 定时任务（失败即告警）
