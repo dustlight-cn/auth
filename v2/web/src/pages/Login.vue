@@ -13,7 +13,8 @@
       <form class="g-auth__form" @submit.prevent="submit">
         <input v-model="account" class="input auth-input" autocomplete="username" :placeholder="t('login.accountPlaceholder')" />
         <input v-model="password" class="input auth-input" type="password" autocomplete="current-password" :placeholder="t('login.password')" />
-        <div v-if="publicConfig.captcha_enabled" class="cluster">
+        <div v-if="publicConfig.captcha_mode === 'recaptcha'" ref="recaptchaEl" class="recaptcha-box"></div>
+        <div v-else-if="publicConfig.captcha_enabled" class="cluster">
           <img :src="captchaSvg" class="captcha-img" :title="t('captcha.refresh')" alt="" @click="refreshCaptcha" />
           <input v-model="captchaCode" class="input auth-input grow" :placeholder="t('captcha.label')" />
         </div>
@@ -43,6 +44,7 @@ import { login, loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import Logo from "../components/Logo.vue";
 import { showError } from "../errors";
+import { loadRecaptcha, recaptchaToken, renderRecaptcha, resetRecaptcha } from "../recaptcha";
 
 const router = useRouter();
 const route = useRoute();
@@ -53,6 +55,20 @@ const busy = ref(false);
 const captchaId = ref("");
 const captchaSvg = ref("");
 const captchaCode = ref("");
+const recaptchaEl = ref<HTMLElement | null>(null);
+let recaptchaWidget: number | null = null;
+
+onMounted(async () => {
+  if (publicConfig.captcha_mode !== "recaptcha") return;
+  try {
+    await loadRecaptcha();
+    if (recaptchaEl.value) {
+      recaptchaWidget = renderRecaptcha(recaptchaEl.value, publicConfig.recaptcha_site_key);
+    }
+  } catch (error) {
+    showError(error);
+  }
+});
 
 async function refreshCaptcha() {
   try {
@@ -72,11 +88,18 @@ async function submit() {
   }
   busy.value = true;
   try {
-    await login(
-      account.value.trim(),
-      password.value,
-      publicConfig.captcha_enabled ? { id: captchaId.value, code: captchaCode.value } : undefined,
-    );
+    const answer =
+      publicConfig.captcha_mode === "recaptcha"
+        ? { id: "", code: recaptchaToken(recaptchaWidget) }
+        : publicConfig.captcha_enabled
+          ? { id: captchaId.value, code: captchaCode.value }
+          : undefined;
+    if (answer && !answer.code) {
+      Notify.create({ type: "warning", message: t("captcha.required") });
+      busy.value = false;
+      return;
+    }
+    await login(account.value.trim(), password.value, answer);
     router.push((route.query.redirect as string) || "/");
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -84,7 +107,8 @@ async function submit() {
     } else {
       showError(error);
     }
-    if (publicConfig.captcha_enabled) await refreshCaptcha();
+    if (publicConfig.captcha_mode === "recaptcha") resetRecaptcha(recaptchaWidget);
+    else if (publicConfig.captcha_enabled) await refreshCaptcha();
   } finally {
     busy.value = false;
   }

@@ -67,13 +67,54 @@ fn render_svg(code: &str) -> String {
     svg
 }
 
+/// Which captcha the deployment wants: `builtin` (default) or `recaptcha`.
+fn mode(state: &SharedState, settings: &crate::settings::Settings) -> &'static str {
+    if !(state.cfg.captcha.enabled || settings.captcha_enabled) {
+        return "off";
+    }
+    match state.cfg.captcha.mode.as_str() {
+        "recaptcha" => "recaptcha",
+        _ => "builtin",
+    }
+}
+
+/// Ask Google whether the token from the widget is valid.
+async fn verify_recaptcha(state: &SharedState, token: &str) -> Result<()> {
+    let secret = state.cfg.captcha.secret.trim();
+    if secret.is_empty() {
+        tracing::warn!("captcha mode is recaptcha but AUTH_RECAPTCHA_SECRET is empty");
+        return Err(ApiError::new(code::CAPTCHA_INVALID));
+    }
+    let http = reqwest::Client::new();
+    let response = http
+        .post("https://www.google.com/recaptcha/api/siteverify")
+        .form(&[("secret", secret), ("response", token)])
+        .send()
+        .await
+        .map_err(|error| ApiError::internal(format!("recaptcha request failed: {error}")))?;
+    let body = response
+        .text()
+        .await
+        .map_err(|error| ApiError::internal(format!("recaptcha response unreadable: {error}")))?;
+    let payload: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|error| ApiError::internal(format!("recaptcha response invalid: {error}")))?;
+    if payload.get("success").and_then(|v| v.as_bool()) == Some(true) {
+        Ok(())
+    } else {
+        Err(ApiError::new(code::CAPTCHA_INVALID))
+    }
+}
+
 /// `GET /v2/auth/config` -- public switches the console needs before signing in.
 pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
     // read fresh from the database: with several replicas a PATCH only updates the pod that
     // served it, and the console expects the new name immediately
     let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
-    let captcha_enabled = state.cfg.captcha.enabled || settings.captcha_enabled;
+    let captcha_mode = mode(&state, &settings);
+    let captcha_enabled = captcha_mode != "off";
     Json(json!({
+        "captcha_mode": captcha_mode,
+        "recaptcha_site_key": if captcha_mode == "recaptcha" { state.cfg.captcha.site_key.clone() } else { String::new() },
         "site_name": settings.site_name,
         "site_icon": settings.site_icon.as_ref().map(|_| "/v2/site/icon".to_string()),
         "captcha_enabled": captcha_enabled,
@@ -113,8 +154,16 @@ pub async fn issue(
 /// Check a captcha answer; a correct answer is consumed, a wrong one is rejected.
 pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>) -> Result<()> {
     let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
-    if !(state.cfg.captcha.enabled || settings.captcha_enabled) {
-        return Ok(());
+    match mode(state, &settings) {
+        "off" => return Ok(()),
+        "recaptcha" => {
+            // the console sends the widget token in captcha_code and leaves captcha_id empty
+            let token = answer
+                .filter(|v| !v.trim().is_empty())
+                .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
+            return verify_recaptcha(state, token.trim()).await;
+        }
+        _ => {}
     }
     let id = id
         .filter(|v| !v.trim().is_empty())

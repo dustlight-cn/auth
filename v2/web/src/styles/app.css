@@ -210,7 +210,13 @@ a:hover { color: var(--blue-hover); }
 /* narrow screens: let the action row take the full width instead of overflowing */
 @media (max-width: 560px) {
   .page-head__actions { width: 100%; }
-  .page-head__actions .search { flex: 1 1 100%; min-width: 0; }
+  .page-head__actions .recaptcha-box {
+  display: flex;
+  justify-content: center;
+  margin: var(--sp-2) 0;
+}
+
+.search { flex: 1 1 100%; min-width: 0; }
   .page-head__actions .search__input { width: 100%; min-width: 0; }
 }
 
@@ -503,6 +509,12 @@ select.input { cursor: pointer; }
   cursor: pointer;
 }
 .segmented__item.is-active { background: var(--surface); color: var(--blue); box-shadow: var(--shadow-menu); }
+
+.recaptcha-box {
+  display: flex;
+  justify-content: center;
+  margin: var(--sp-2) 0;
+}
 
 .search {
   display: flex;

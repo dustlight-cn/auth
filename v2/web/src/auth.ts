@@ -32,6 +32,8 @@ export const publicConfig = reactive({
   site_name: "Dustlight Auth",
   site_icon: "" as string,
   captcha_enabled: false,
+  captcha_mode: "off" as string,
+  recaptcha_site_key: "" as string,
   allow_registration: true,
 });
 
@@ -48,6 +50,8 @@ export async function loadPublicConfig(force = false) {
     publicConfig.site_icon = config.site_icon ? `${config.site_icon}?v=${Date.now()}` : "";
     applyBranding();
     publicConfig.captcha_enabled = config.captcha_enabled;
+    publicConfig.captcha_mode = config.captcha_mode ?? (config.captcha_enabled ? "builtin" : "off");
+    publicConfig.recaptcha_site_key = config.recaptcha_site_key ?? "";
     publicConfig.allow_registration = config.allow_registration;
   } catch {
     // the server may be older than the console; keep the defaults

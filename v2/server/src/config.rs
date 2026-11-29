@@ -296,6 +296,12 @@ pub struct CaptchaConfig {
     pub enabled: bool,
     /// Captcha lifetime in seconds.
     pub ttl: i64,
+    /// `builtin` (default) or `recaptcha`. The legacy v1 deployment used Google reCAPTCHA.
+    pub mode: String,
+    /// Public site key for the reCAPTCHA widget.
+    pub site_key: String,
+    /// Server side secret used against the Google siteverify endpoint.
+    pub secret: String,
 }
 
 impl Default for CaptchaConfig {
@@ -303,6 +309,9 @@ impl Default for CaptchaConfig {
         Self {
             enabled: false,
             ttl: 300,
+            mode: "builtin".to_string(),
+            site_key: String::new(),
+            secret: String::new(),
         }
     }
 }
@@ -484,6 +493,15 @@ impl Config {
         }
         if let Some(v) = env("AUTH_CAPTCHA_ENABLED") {
             self.captcha.enabled = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_CAPTCHA_MODE") {
+            self.captcha.mode = v.to_lowercase();
+        }
+        if let Some(v) = env("AUTH_RECAPTCHA_SITE_KEY") {
+            self.captcha.site_key = v;
+        }
+        if let Some(v) = env("AUTH_RECAPTCHA_SECRET") {
+            self.captcha.secret = v;
         }
     }
 }
