@@ -82,3 +82,12 @@ kubectl -n dustlight delete svc auth-cache-auth-service auth-database-auth-servi
 
 回滚：v1 镜像与 PVC 保留期间可随时把 replicas 拉回 2。
 
+### 影响面（实测）
+
+```
+应用总数        109
+有回调地址      30   真正走 OIDC 的应用
+回调仍指向 v1    1   直播客户端的 Swagger UI 回调
+```
+
+大部分应用只需改代码里的授权端点/issuer，不必改回调地址。
