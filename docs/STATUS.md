@@ -1,6 +1,6 @@
 # 当前状态（一页版）
 
-> 更新时间：2026-11-29 12:45（UTC+8）。细节见 `V2-PARITY-FULL.md`（44 节）、`RUNBOOK.md`、`SECURITY-REVIEW.md`。
+> 更新时间：2026-11-29 12:45（UTC+8）。细节见 `V2-PARITY-FULL.md`、验证记录见 `VERIFICATION.md`（44 节）、`RUNBOOK.md`、`SECURITY-REVIEW.md`。
 
 ## 1. 跑在哪
 
