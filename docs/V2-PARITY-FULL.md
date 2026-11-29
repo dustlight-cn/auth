@@ -934,3 +934,38 @@ Ingress auth-v2-https-redirect
 | `https://…/readyz` | 200 | 200 |
 
 清单保存在 `v2/deploy/k8s/https-redirect.yaml`。
+## 五十四、CORS 白名单与限流响应头（第五十一轮）
+
+### CORS
+
+之前后端对任意 `Origin` 都原样回显（`AllowOrigin::mirror_request`），任何站点都能跨域调用接口。
+
+现在支持配置白名单：
+
+```bash
+kubectl -n dustlight set env deploy/auth-v2-auth-server \
+  AUTH_CORS_ORIGINS=https://auth.dustlight.cn,https://console.example.com
+```
+
+- 配置了 → 只有列表内的 Origin 拿到 `Access-Control-Allow-Origin`
+- 未配置 → 保持镜像行为（向后兼容，现网就是这个状态）
+
+实测（测试实例设 `AUTH_CORS_ORIGINS=https://allowed.example`）：
+
+```
+Origin: https://allowed.example  → access-control-allow-origin: https://allowed.example
+Origin: https://evil.example     → 无 ACAO 头
+```
+
+生产暂未开启，因为各客户端应用来源需要统一整理（库里 `redirect_uris` 还混有 `aaa.vom`、`baidu.com` 一类历史测试数据）。开启前建议先按真实应用域名整理白名单。
+
+### 限流响应头
+
+登录失败 10 次后返回 429，但之前没有 `Retry-After`，客户端不知道等多久。现已补上：
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 60
+```
+
+回归：13 项单测 + 218 项集成测试全绿。

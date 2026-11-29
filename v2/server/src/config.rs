@@ -71,6 +71,9 @@ pub struct ServerConfig {
     pub port: u16,
     /// External base URL, e.g. `https://accounts.example.com`. Empty = derive from the request.
     pub public_url: String,
+    /// Exact list of origins allowed by CORS. Empty = mirror whatever the caller sends,
+    /// which keeps every registered client app working but is wider than necessary.
+    pub cors_origins: Vec<String>,
 }
 
 impl Default for ServerConfig {
@@ -79,6 +82,7 @@ impl Default for ServerConfig {
             host: "0.0.0.0".into(),
             port: 8080,
             public_url: String::new(),
+            cors_origins: Vec::new(),
         }
     }
 }
@@ -490,6 +494,13 @@ impl Config {
         }
         if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") {
             self.codes.dev_expose = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_CORS_ORIGINS") {
+            self.server.cors_origins = v
+                .split(',')
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect();
         }
         if let Some(v) = env("AUTH_CAPTCHA_ENABLED") {
             self.captcha.enabled = v == "1" || v == "true";

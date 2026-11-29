@@ -271,6 +271,12 @@ impl IntoResponse for ApiError {
             Json(self),
         )
             .into_response();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            // tell the client how long to wait before retrying (rate limit windows are minutes)
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, "60".parse().expect("static header"));
+        }
         if status == StatusCode::UNAUTHORIZED {
             // RFC 6750: tell clients this was a bearer token problem
             response.headers_mut().insert(

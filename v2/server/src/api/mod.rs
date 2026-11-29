@@ -131,8 +131,22 @@ async fn not_found() -> impl IntoResponse {
 }
 
 pub fn router(state: SharedState) -> Router {
+    // Restrict origins when the deployment lists them; otherwise keep mirroring so every
+    // registered client app keeps working out of the box.
+    let allow_origin = if state.cfg.server.cors_origins.is_empty() {
+        AllowOrigin::mirror_request()
+    } else {
+        AllowOrigin::list(
+            state
+                .cfg
+                .server
+                .cors_origins
+                .iter()
+                .filter_map(|origin| origin.parse::<axum::http::HeaderValue>().ok()),
+        )
+    };
     let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::mirror_request())
+        .allow_origin(allow_origin)
         .allow_methods([
             axum::http::Method::GET,
             axum::http::Method::POST,
