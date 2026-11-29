@@ -18,6 +18,8 @@
               {{ t("audit.actor") }}: {{ entry.actor_name || "—" }}
               <span v-if="entry.target_type"> · {{ entry.target_type }} {{ entry.target_id || "" }}</span>
               <span v-if="entry.group_id"> · group {{ entry.group_id }}</span>
+              <span v-if="entry.data?.ip" class="row__meta"> · {{ entry.data.ip }}</span>
+              <span v-if="entry.data?.ua" class="row__meta ellipsis"> · {{ entry.data.ua }}</span>
             </div>
           </div>
           <div class="row__side">
@@ -52,6 +54,7 @@ interface Entry {
   target_type?: string | null;
   target_id?: string | null;
   group_id?: string | null;
+  data?: { ip?: string | null; ua?: string | null } | null;
 }
 
 const entries = ref<Entry[]>([]);
