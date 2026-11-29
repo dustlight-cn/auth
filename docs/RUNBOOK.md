@@ -136,4 +136,35 @@ kubectl -n dustlight logs pod/restore-drill-offsite
 ## 9. 文档索引
 
 `docs/V2-PARITY-FULL.md` · `CUTOVER-V2.md` · `V1-DECOMMISSION.md` · `CLIENT-INTEGRATION-V2.md` · `SECURITY-REVIEW.md` · `CI-SETUP.md` · `OIDC-CONFORMANCE.md` · `V2-UI-SYSTEM.md` · `V2-ERRORS.md`
+## 7.5 一分钟体检
 
+任何环境里跑这一条，就能判断服务是否正常（只需 curl + openssl）：
+
+```bash
+kubectl -n agent exec deploy/devbox -- sh /workspace/auth/v2/tools/healthcheck.sh
+```
+
+输出示例：
+
+```
+== endpoints ==
+  ok    readyz 200
+  ok    console 200
+  ok    http redirects (301)
+
+== tls ==
+  note  notAfter=Feb 26 13:39:40 2027 GMT
+  note  subject=CN = auth.dustlight.cn
+
+== api probes ==
+  ok    discovery 200
+  ok    admin endpoint requires auth (401)
+
+== cluster checks ==
+  note  skipped: kubectl or a usable kubeconfig is not available here
+
+HEALTH: ok
+```
+
+有 `kubectl` 与可用 kubeconfig 时（例如在运维机上 `export KUBECONFIG=...`），会额外检查 Pod 就绪、CronJob 计划与失败 Job。
+脚本退出码即问题数量，可直接用于巡检任务。
