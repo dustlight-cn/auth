@@ -720,3 +720,18 @@ job:        succeeded
 | --- | --- |
 | `update-secret.sh` 会把 k8s API 返回的整份 Secret YAML 打进日志（上百行） | curl 输出重定向到 `/dev/null`，日志只剩一行 `certificate secret updated` |
 | `auth-cert-renew` 的 CronJob 与脚本 ConfigMap 此前只存在于集群里，仓库没有对应清单 | 导出为 `v2/deploy/k8s/cert-renew.yaml`（服务端 dry-run 校验通过） |
+## 四十、登录审计记录来源地址（第三十七轮）
+
+登录成功/失败原来只记 `action`，追查"谁的账号在什么来源登录"时缺少线索。
+
+现在 `user.login` 与 `user.login_failed` 的 `data` 里带上 IP 与 User-Agent：
+
+```json
+{"ip": "10.42.2.112", "ua": "curl/8.13.0"}
+```
+
+实现上复用登录流程里已有的请求头解析（`x-forwarded-for` 首段、`User-Agent`），不额外查库；会话记录与审计使用同一份数据。
+
+说明：与限流一致，当前 traefik 未透传真实客户端 IP，因此 `ip` 记录的是入口侧地址；接好真实 IP 透传后这里会自动变成用户公网地址。
+
+回归：12 套件 211 项全绿。

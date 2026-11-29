@@ -191,6 +191,22 @@ pub async fn login(
             "Too many failed sign-in attempts, try again later",
         ));
     }
+    // recorded with the audit entries below so a sign-in can be traced back to an address
+    let client_ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(|v| v.trim().to_string());
+    let client_ua = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.to_string());
+    let audit_data = || {
+        serde_json::json!({
+            "ip": client_ip.clone(),
+            "ua": client_ua.clone(),
+        })
+    };
     let user = repo::user_by_login(&state.db, req.login.trim()).await?;
     let Some(user) = user else {
         note_login_failure(&state, &req.login).await;
@@ -209,7 +225,7 @@ pub async fn login(
             Some("user"),
             Some(user.id),
             None,
-            None,
+            Some(audit_data()),
         )
         .await;
         return Err(ApiError::details(
@@ -226,14 +242,8 @@ pub async fn login(
     }
     let app = console_app(&state).await?;
     let session_id = uuid::Uuid::new_v4();
-    let ip = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(|v| v.trim().to_string());
-    let user_agent = headers
-        .get(axum::http::header::USER_AGENT)
-        .and_then(|v| v.to_str().ok());
+    let ip = client_ip.clone();
+    let user_agent = client_ua.as_deref();
     repo::insert_session(
         &state.db,
         session_id,
@@ -277,7 +287,7 @@ pub async fn login(
         Some("user"),
         Some(user.id),
         None,
-        None,
+        Some(audit_data()),
     )
     .await;
 
