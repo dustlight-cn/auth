@@ -14,7 +14,10 @@
       </EmptyState>
       <div v-else class="rows">
         <button v-for="group in groups" :key="group.gid" type="button" class="info-row info-row--link" @click="open(group)">
-          <span class="org-item__logo">{{ (group.name || "?").slice(0, 1).toUpperCase() }}</span>
+          <span class="org-item__logo">
+            <img v-if="group.logo" :src="group.logo" :alt="group.name" />
+            <template v-else>{{ (group.name || "?").slice(0, 1).toUpperCase() }}</template>
+          </span>
           <span class="info-row__main">
             <span class="info-row__label">
               {{ group.name }}

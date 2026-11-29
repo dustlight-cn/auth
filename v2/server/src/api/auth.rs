@@ -274,9 +274,13 @@ pub async fn login(
         .into_iter()
         .map(|(group, role)| GroupRef {
             gid: Some(group.id),
-            slug: group.slug,
-            name: group.name,
+            slug: group.slug.clone(),
+            name: group.name.clone(),
             role,
+            logo: group
+                .logo_key
+                .as_ref()
+                .map(|_| format!("/v2/groups/{}/logo", group.id)),
         })
         .collect::<Vec<_>>();
     let _ = repo::audit(

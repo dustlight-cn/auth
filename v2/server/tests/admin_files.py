@@ -124,6 +124,28 @@ check(True, "non member cannot change the logo")
 call("PUT", f"/v2/users/{root_uid}/avatar", raw=png_bytes(4), content_type="image/png", token=user_token, expect=401)
 check(True, "deleted user's token is rejected with 401")
 
+print("== group logo ==")
+call("PUT", f"/v2/groups/{gid}/logo", raw=png_bytes(4), content_type="image/png", token=root_token, expect=200)
+status, _, payload, ctype = call("GET", f"/v2/groups/{gid}/logo", expect=200)
+check(ctype == "image/png" and len(payload) > 50, "group logo served")
+call("PUT", f"/v2/groups/{gid}/logo", raw=png_bytes(4), content_type="image/png", token=other_login["access_token"], expect=403)
+check(True, "non member cannot change the group logo")
+group_detail = json.loads(call("GET", f"/v2/groups/{gid}", token=root_token, expect=200)[2])
+check(group_detail.get("logo") == f"/v2/groups/{gid}/logo", "group payload exposes the logo url")
+call("DELETE", f"/v2/groups/{gid}/logo", token=root_token, expect=200)
+call("GET", f"/v2/groups/{gid}/logo", expect=404)
+check(True, "logo removed")
+
+print("== app settings ==")
+call("PATCH", f"/v2/apps/{aid}", body={
+    "is_public": True, "access_token_ttl": 1200, "refresh_token_ttl": 86400, "grant_types": ["authorization_code", "refresh_token"],
+}, token=root_token, expect=200)
+updated = json.loads(call("GET", f"/v2/apps/{aid}", token=root_token, expect=200)[2])
+check(updated["is_public"] is True, "is_public is saved")
+check(updated["access_token_ttl"] == 1200 and updated["refresh_token_ttl"] == 86400, "token TTLs are saved")
+call("PATCH", f"/v2/apps/{aid}", body={"access_token_ttl": 10}, token=root_token, expect=400)
+check(True, "out of range TTL is rejected")
+
 print("== audit ==")
 status, data, _, _ = call("GET", "/v2/admin/audit-logs?limit=100", token=root_token, expect=200)
 actions = [e["action"] for e in data["items"]]

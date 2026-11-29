@@ -971,6 +971,36 @@
             "bearer": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "删除应用图标",
+        "operationId": "delete_v2_apps_aid_logo",
+        "parameters": [
+          {
+            "name": "aid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/v2/apps/{aid}/secret": {
@@ -2387,6 +2417,93 @@
           }
         ]
       }
+    },
+    "/v2/groups/{gid}/logo": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "组织图标",
+        "operationId": "get_v2_groups_gid_logo",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "上传组织图标（PNG/JPEG/WebP，≤2MiB）",
+        "operationId": "put_v2_groups_gid_logo",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "删除组织图标",
+        "operationId": "delete_v2_groups_gid_logo",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3049,6 +3166,22 @@
               "active",
               "disabled"
             ]
+          },
+          "is_public": {
+            "type": "boolean",
+            "description": "公开客户端（仅 PKCE，无 client_secret）"
+          },
+          "access_token_ttl": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "access token 有效期（秒）"
+          },
+          "refresh_token_ttl": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 2592000,
+            "description": "refresh token 有效期（秒）"
           }
         }
       },

@@ -107,6 +107,74 @@ pub async fn delete_avatar(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// `GET /v2/groups/{gid}/logo`
+pub async fn get_group_logo(
+    State(state): State<SharedState>,
+    Path(gid): Path<i64>,
+) -> Result<Response> {
+    let key: String = sqlx::query_scalar("SELECT logo_key FROM groups WHERE id = $1")
+        .bind(gid)
+        .fetch_optional(&state.db)
+        .await?
+        .flatten()
+        .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
+    Ok(image_response(
+        storage::load(&state.cfg.storage, &key).await?,
+        &key,
+    ))
+}
+
+/// `PUT /v2/groups/{gid}/logo` -- raw image body (png/jpeg/webp)
+pub async fn put_group_logo(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(gid): Path<i64>,
+    body: Bytes,
+) -> Result<Json<Value>> {
+    authz::require_group_manage(&state.db, &principal, gid).await?;
+    check_size(&state, &body)?;
+    let (_, ext) = storage::detect_image(&body)
+        .ok_or_else(|| ApiError::input_invalid("only PNG, JPEG or WebP images are accepted"))?;
+    let key = storage::save(&state.cfg.storage, "group-logos", gid, ext, &body).await?;
+    sqlx::query("UPDATE groups SET logo_key = $2, updated_at = now() WHERE id = $1")
+        .bind(gid)
+        .bind(&key)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(json!({ "logo": format!("/v2/groups/{gid}/logo") })))
+}
+
+/// `DELETE /v2/apps/{aid}/logo`
+pub async fn delete_logo(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(aid): Path<i64>,
+) -> Result<Json<Value>> {
+    let (app, _) = authz::require_app_manage(&state.db, &principal, aid).await?;
+    if let Some(key) = app.logo_key {
+        storage::remove(&state.cfg.storage, &key).await;
+    }
+    sqlx::query("UPDATE apps SET logo_key = NULL, updated_at = now() WHERE id = $1")
+        .bind(aid)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// `DELETE /v2/groups/{gid}/logo`
+pub async fn delete_group_logo(
+    State(state): State<SharedState>,
+    principal: Principal,
+    Path(gid): Path<i64>,
+) -> Result<Json<Value>> {
+    authz::require_group_manage(&state.db, &principal, gid).await?;
+    sqlx::query("UPDATE groups SET logo_key = NULL, updated_at = now() WHERE id = $1")
+        .bind(gid)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// `GET /v2/apps/{aid}/logo`
 pub async fn get_logo(State(state): State<SharedState>, Path(aid): Path<i64>) -> Result<Response> {
     let app = repo::app_by_id(&state.db, aid)

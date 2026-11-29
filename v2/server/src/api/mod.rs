@@ -208,6 +208,12 @@ pub fn router(state: SharedState) -> Router {
                 .patch(groups::update_group)
                 .delete(groups::delete_group),
         )
+        .route(
+            "/v2/groups/{gid}/logo",
+            get(files::get_group_logo)
+                .put(files::put_group_logo)
+                .delete(files::delete_group_logo),
+        )
         .route("/v2/groups/{gid}/members", get(groups::list_members))
         .route(
             "/v2/groups/{gid}/members/{uid}",
@@ -231,7 +237,9 @@ pub fn router(state: SharedState) -> Router {
         .route("/v2/apps/{aid}/secret", put(apps::rotate_secret))
         .route(
             "/v2/apps/{aid}/logo",
-            get(files::get_logo).put(files::put_logo),
+            get(files::get_logo)
+                .put(files::put_logo)
+                .delete(files::delete_logo),
         )
         .route(
             "/v2/users/{uid}/avatar",

@@ -5,7 +5,10 @@
         <q-icon name="arrow_back" size="16px" />{{ t("org.backToList") }}
       </button>
       <div class="cluster org-head">
-        <div class="org-item__logo">{{ (group?.name || "?").slice(0, 1).toUpperCase() }}</div>
+        <div class="org-item__logo">
+          <img v-if="group?.logo" :src="group.logo" alt="" />
+          <template v-else>{{ (group?.name || "?").slice(0, 1).toUpperCase() }}</template>
+        </div>
         <div class="grow">
           <h1 class="page-title">{{ group?.name }}</h1>
           <p class="page-subtitle">{{ roleLabel }}</p>

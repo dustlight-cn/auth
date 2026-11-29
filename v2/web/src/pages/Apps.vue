@@ -105,34 +105,138 @@
             <div class="card__title">{{ editing.name }}</div>
             <div class="card__desc">{{ t("apps.editHint") }}</div>
           </div>
+          <span class="chip" :class="editing.status === 0 ? 'chip--success' : ''">
+            <span class="chip__dot" />{{ t(editing.status === 0 ? "apps.active" : "apps.disabled") }}
+          </span>
         </div>
         <div class="card__body form">
-          <div class="field">
-            <label class="field__label">{{ t("common.name") }}</label>
-            <input v-model="editForm.name" class="input" />
-          </div>
-          <div class="field">
-            <label class="field__label">{{ t("common.description") }}</label>
-            <input v-model="editForm.description" class="input" />
-          </div>
-          <div class="field">
-            <label class="field__label">{{ t("apps.redirectUris") }}</label>
-            <textarea v-model="editForm.redirects" class="input" />
-          </div>
-          <div class="field">
-            <label class="field__label">{{ t("apps.scopes") }}</label>
-            <input v-model="editForm.scopes" class="input" />
-          </div>
-          <div class="cluster">
-            <div class="row__avatar">
-              <img v-if="editing.logo" :src="logoUrl" alt="" />
-              <q-icon v-else name="image" size="18px" />
+          <section class="edit-section">
+            <h3 class="edit-section__title">{{ t("apps.sectionBasic") }}</h3>
+            <div class="edit-logo">
+              <div class="edit-logo__preview">
+                <img v-if="editing.logo" :src="logoUrl" alt="" />
+                <q-icon v-else name="image" size="22px" />
+              </div>
+              <div class="edit-logo__actions">
+                <div class="cluster">
+                  <button class="btn btn--secondary" @click="logoInput?.click()">{{ t("apps.uploadLogo") }}</button>
+                  <button v-if="editing.logo" class="btn btn--ghost" @click="removeLogo">{{ t("common.remove") }}</button>
+                </div>
+                <span class="field__hint">{{ t("apps.logoHint") }}</span>
+              </div>
+              <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onLogo" />
             </div>
-            <button class="btn btn--secondary" @click="logoInput?.click()">{{ t("apps.uploadLogo") }}</button>
-            <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onLogo" />
-            <div class="grow" />
-            <q-toggle v-model="editForm.enabled" :label="t('apps.active')" dense />
-          </div>
+            <div class="field__grid">
+              <div class="field">
+                <label class="field__label">{{ t("common.name") }}</label>
+                <input v-model="editForm.name" class="input" />
+              </div>
+              <div class="field">
+                <label class="field__label">{{ t("common.description") }}</label>
+                <input v-model="editForm.description" class="input" />
+              </div>
+            </div>
+          </section>
+
+          <section class="edit-section">
+            <h3 class="edit-section__title">{{ t("apps.sectionOauth") }}</h3>
+            <div class="field">
+              <label class="field__label">{{ t("apps.clientId") }}</label>
+              <div class="copy-row">
+                <code class="mono">{{ editing.client_id }}</code>
+                <button class="btn btn--ghost" @click="copy(editing.client_id)">
+                  <q-icon name="content_copy" size="16px" />{{ t("common.copy") }}
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label">{{ t("apps.redirectUris") }}</label>
+              <div v-for="(uri, index) in editForm.redirectUris" :key="`uri-${index}`" class="list-row">
+                <input v-model="editForm.redirectUris[index]" class="input grow" placeholder="https://example.com/callback" />
+                <button class="btn btn--ghost" :aria-label="t('common.delete')" @click="editForm.redirectUris.splice(index, 1)">
+                  <q-icon name="delete" size="18px" />
+                </button>
+              </div>
+              <button class="btn btn--ghost btn--sm" @click="editForm.redirectUris.push('')">
+                <q-icon name="add" size="18px" />{{ t("apps.addRedirect") }}
+              </button>
+              <span class="field__hint">{{ t("apps.redirectHint") }}</span>
+            </div>
+            <div class="field">
+              <label class="field__label">{{ t("apps.grantTypes") }}</label>
+              <div class="chip-select">
+                <button
+                  v-for="option in grantOptions"
+                  :key="option"
+                  type="button"
+                  class="chip chip--toggle"
+                  :class="editForm.grantTypes.includes(option) ? 'chip--brand' : ''"
+                  @click="toggleGrant(option)"
+                >{{ option }}</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label">{{ t("apps.scopes") }}</label>
+              <input v-model="editForm.scopes" class="input" placeholder="openid profile email" />
+              <div class="chip-select">
+                <button
+                  v-for="option in scopeOptions"
+                  :key="option"
+                  type="button"
+                  class="chip chip--toggle"
+                  @click="addScope(option)"
+                >+ {{ option }}</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div>{{ t("apps.publicClient") }}</div>
+                <div class="field__hint">{{ t("apps.publicHint") }}</div>
+              </div>
+              <q-toggle v-model="editForm.isPublic" dense />
+            </div>
+          </section>
+
+          <section class="edit-section">
+            <h3 class="edit-section__title">{{ t("apps.sectionTokens") }}</h3>
+            <div class="field__grid">
+              <div class="field">
+                <label class="field__label">{{ t("apps.accessTtl") }}</label>
+                <input v-model.number="editForm.accessTtl" class="input" type="number" min="60" max="86400" />
+                <span class="field__hint">{{ t("apps.ttlHint") }}</span>
+              </div>
+              <div class="field">
+                <label class="field__label">{{ t("apps.refreshTtl") }}</label>
+                <input v-model.number="editForm.refreshTtl" class="input" type="number" min="300" max="2592000" />
+                <span class="field__hint">{{ t("apps.ttlHint") }}</span>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div>{{ t("apps.active") }}</div>
+                <div class="field__hint">{{ t("apps.activeHint") }}</div>
+              </div>
+              <q-toggle v-model="editForm.enabled" dense />
+            </div>
+          </section>
+
+          <section class="edit-section edit-section--danger">
+            <h3 class="edit-section__title">{{ t("apps.sectionDanger") }}</h3>
+            <div class="setting-row">
+              <div>
+                <div>{{ t("apps.rotateSecret") }}</div>
+                <div class="field__hint">{{ t("apps.rotateSecretHint") }}</div>
+              </div>
+              <button class="btn btn--secondary" :disabled="editing.is_public" @click="rotateSecret">{{ t("apps.rotateSecretAction") }}</button>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div>{{ t("apps.deleteApp") }}</div>
+                <div class="field__hint">{{ t("apps.deleteAppHint") }}</div>
+              </div>
+              <button class="btn btn--danger" @click="removeApp">{{ t("common.delete") }}</button>
+            </div>
+          </section>
         </div>
         <div class="card__foot">
           <button class="btn btn--ghost" @click="editDialog = false">{{ t("common.cancel") }}</button>
@@ -212,10 +316,13 @@ interface AppItem {
   name: string;
   description?: string | null;
   redirect_uris: string[];
+  grant_types: string[];
   scopes: string[];
   status: number;
   is_public: boolean;
   has_secret: boolean;
+  access_token_ttl: number;
+  refresh_token_ttl: number;
   logo?: string | null;
 }
 
@@ -233,7 +340,19 @@ const editing = ref<AppItem | null>(null);
 const grants = ref<Array<{ user: { uid: string; username: string; display_name: string }; scopes: string[] }>>([]);
 const secret = reactive({ client_id: "", client_secret: "" });
 const form = reactive({ name: "", description: "", redirects: "", scopes: "openid profile email", isPublic: false });
-const editForm = reactive({ name: "", description: "", redirects: "", scopes: "", enabled: true });
+const grantOptions = ["authorization_code", "refresh_token"];
+const scopeOptions = ["openid", "profile", "email", "phone", "offline_access"];
+const editForm = reactive({
+  name: "",
+  description: "",
+  redirectUris: [""] as string[],
+  grantTypes: ["authorization_code"] as string[],
+  scopes: "",
+  isPublic: false,
+  accessTtl: 900,
+  refreshTtl: 2592000,
+  enabled: true,
+});
 const logoInput = ref<HTMLInputElement | null>(null);
 const logoVersion = ref(Date.now());
 const logoUrl = computed(() => (editing.value?.logo ? `${editing.value.logo}?v=${logoVersion.value}` : ""));
@@ -296,10 +415,77 @@ function openEdit(app: AppItem) {
   editing.value = app;
   editForm.name = app.name;
   editForm.description = app.description ?? "";
-  editForm.redirects = app.redirect_uris.join("\n");
+  editForm.redirectUris = app.redirect_uris.length ? [...app.redirect_uris] : [""];
+  editForm.grantTypes = app.grant_types.length ? [...app.grant_types] : ["authorization_code"];
   editForm.scopes = app.scopes.join(" ");
+  editForm.isPublic = app.is_public;
+  editForm.accessTtl = app.access_token_ttl;
+  editForm.refreshTtl = app.refresh_token_ttl;
   editForm.enabled = app.status === 0;
   editDialog.value = true;
+}
+
+function toggleGrant(option: string) {
+  const index = editForm.grantTypes.indexOf(option);
+  if (index >= 0) {
+    if (editForm.grantTypes.length === 1) return;
+    editForm.grantTypes.splice(index, 1);
+  } else {
+    editForm.grantTypes.push(option);
+  }
+}
+
+function addScope(option: string) {
+  const scopes = new Set(editForm.scopes.split(/\s+/).filter(Boolean));
+  scopes.add(option);
+  editForm.scopes = [...scopes].join(" ");
+}
+
+async function removeLogo() {
+  if (!editing.value) return;
+  try {
+    await del(`/v2/apps/${editing.value.aid}/logo`);
+    await load();
+    const refreshed = apps.value.find((app) => app.aid === editing.value?.aid);
+    if (refreshed) editing.value = refreshed;
+    logoVersion.value = Date.now();
+    Notify.create({ type: "positive", message: t("msg.saved") });
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function rotateSecret() {
+  if (!editing.value) return;
+  try {
+    const rotated = await put<{ client_id: string; client_secret?: string }>(`/v2/apps/${editing.value.aid}/secret`);
+    secret.client_id = rotated.client_id ?? editing.value.client_id;
+    secret.client_secret = rotated.client_secret ?? "";
+    secretDialog.value = true;
+    await load();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function removeApp() {
+  if (!editing.value) return;
+  const target = editing.value;
+  Dialog.create({
+    title: t("apps.deleteApp"),
+    message: t("apps.deleteAppConfirm", { name: target.name }),
+    cancel: true,
+    persistent: true,
+  }).onOk(async () => {
+    try {
+      await del(`/v2/apps/${target.aid}`);
+      editDialog.value = false;
+      Notify.create({ type: "positive", message: t("msg.deleted") });
+      await load();
+    } catch (error) {
+      showError(error);
+    }
+  });
 }
 
 async function save() {
@@ -309,9 +495,13 @@ async function save() {
     await patch(`/v2/apps/${editing.value.aid}`, {
       name: editForm.name.trim(),
       description: editForm.description.trim(),
-      redirect_uris: lines(editForm.redirects),
+      redirect_uris: editForm.redirectUris.map((uri) => uri.trim()).filter(Boolean),
+      grant_types: editForm.grantTypes,
       scopes: editForm.scopes.split(/\s+/).filter(Boolean),
       status: editForm.enabled ? "active" : "disabled",
+      is_public: editForm.isPublic,
+      access_token_ttl: Number(editForm.accessTtl),
+      refresh_token_ttl: Number(editForm.refreshTtl),
     });
     editDialog.value = false;
     Notify.create({ type: "positive", message: t("msg.saved") });

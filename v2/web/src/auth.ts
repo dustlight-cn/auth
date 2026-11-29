@@ -6,6 +6,7 @@ export interface GroupRef {
   slug: string;
   name: string;
   role: "owner" | "member";
+  logo?: string | null;
 }
 
 export interface CurrentUser {

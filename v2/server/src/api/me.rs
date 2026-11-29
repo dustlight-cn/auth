@@ -34,9 +34,13 @@ pub async fn get_me(State(state): State<SharedState>, principal: Principal) -> R
         .into_iter()
         .map(|(group, role)| GroupRef {
             gid: Some(group.id),
-            slug: group.slug,
-            name: group.name,
+            slug: group.slug.clone(),
+            name: group.name.clone(),
             role,
+            logo: group
+                .logo_key
+                .as_ref()
+                .map(|_| format!("/v2/groups/{}/logo", group.id)),
         })
         .collect::<Vec<_>>();
     Ok(Json(serde_json::to_value(

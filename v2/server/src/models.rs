@@ -107,6 +107,8 @@ pub struct GroupRef {
     pub slug: String,
     pub name: String,
     pub role: MemberRole,
+    /// URL of the organisation logo, when one has been uploaded.
+    pub logo: Option<String>,
 }
 
 /// Organization.
@@ -122,6 +124,8 @@ pub struct Group {
     pub owner_id: Option<i64>,
     /// Role of the *requesting* user, if a member.
     pub role: Option<MemberRole>,
+    /// URL of the organisation logo, when one has been uploaded.
+    pub logo: Option<String>,
     pub member_count: i64,
     pub app_count: i64,
     #[serde(with = "time::opt")]

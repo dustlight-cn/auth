@@ -38,6 +38,12 @@ pub struct UpdateAppRequest {
     pub grant_types: Option<Vec<String>>,
     pub scopes: Option<Vec<String>>,
     pub status: Option<String>,
+    /// Allow the client to authenticate without a secret (PKCE only).
+    pub is_public: Option<bool>,
+    /// Access token lifetime in seconds.
+    pub access_token_ttl: Option<i32>,
+    /// Refresh token lifetime in seconds.
+    pub refresh_token_ttl: Option<i32>,
 }
 
 fn validate_redirect_uris(uris: &[String]) -> Result<()> {
@@ -270,6 +276,20 @@ pub async fn update_app(
         }
         None => None,
     };
+    if let Some(ttl) = req.access_token_ttl {
+        if !(60..=86_400).contains(&ttl) {
+            return Err(ApiError::input_invalid(
+                "access_token_ttl must be between 60 and 86400 seconds",
+            ));
+        }
+    }
+    if let Some(ttl) = req.refresh_token_ttl {
+        if !(300..=2_592_000).contains(&ttl) {
+            return Err(ApiError::input_invalid(
+                "refresh_token_ttl must be between 300 and 2592000 seconds",
+            ));
+        }
+    }
     repo::update_app(
         &state.db,
         aid,
@@ -279,6 +299,9 @@ pub async fn update_app(
         req.grant_types.as_deref(),
         req.scopes.as_deref(),
         status,
+        req.is_public,
+        req.access_token_ttl,
+        req.refresh_token_ttl,
     )
     .await?;
     let _ = repo::audit(

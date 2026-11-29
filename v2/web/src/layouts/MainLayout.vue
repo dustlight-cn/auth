@@ -121,7 +121,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { loadPublicConfig, logout, publicConfig, session } from "../auth";
+import { loadPublicConfig, logout, publicConfig, refreshMe, session } from "../auth";
 import { locale, setLocale, t } from "../i18n";
 import Logo from "../components/Logo.vue";
 
@@ -164,5 +164,7 @@ async function signOutAndGo() {
 
 onMounted(() => {
   if (!publicConfig.loaded) loadPublicConfig();
+  // refresh the cached profile so the header picks up avatar/logo changes made elsewhere
+  if (session.user) refreshMe().catch(() => {});
 });
 </script>

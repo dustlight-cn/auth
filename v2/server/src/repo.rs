@@ -229,6 +229,7 @@ pub async fn list_users(
 #[derive(Debug, Clone, FromRow)]
 pub struct GroupRow {
     pub id: i64,
+    pub logo_key: Option<String>,
     pub slug: String,
     pub name: String,
     pub description: Option<String>,
@@ -240,7 +241,7 @@ pub struct GroupRow {
     pub app_count: i64,
 }
 
-const GROUP_COLUMNS: &str = "g.id, g.slug, g.name, g.description, g.is_public, g.owner_id, \
+const GROUP_COLUMNS: &str = "g.id, g.logo_key, g.slug, g.name, g.description, g.is_public, g.owner_id, \
      g.created_at, g.updated_at, \
      (SELECT count(*) FROM group_members m WHERE m.group_id = g.id) AS member_count, \
      (SELECT count(*) FROM apps a WHERE a.owner_type = 1 AND a.owner_id = g.id) AS app_count";
@@ -255,6 +256,7 @@ impl GroupRow {
             is_public: self.is_public,
             owner_id: Some(self.owner_id),
             role,
+            logo: self.logo_key.as_ref().map(|_| format!("/v2/groups/{}/logo", self.id)),
             member_count: self.member_count,
             app_count: self.app_count,
             created_at: Some(self.created_at),
@@ -359,6 +361,7 @@ pub async fn groups_for_user(db: &PgPool, user_id: i64) -> Result<Vec<(GroupRow,
     );
     let rows: Vec<(
         i64,
+        Option<String>,
         String,
         String,
         Option<String>,
@@ -375,6 +378,7 @@ pub async fn groups_for_user(db: &PgPool, user_id: i64) -> Result<Vec<(GroupRow,
         .map(
             |(
                 id,
+                logo_key,
                 slug,
                 name,
                 description,
@@ -389,6 +393,7 @@ pub async fn groups_for_user(db: &PgPool, user_id: i64) -> Result<Vec<(GroupRow,
                 (
                     GroupRow {
                         id,
+                        logo_key,
                         slug,
                         name,
                         description,
@@ -674,11 +679,16 @@ pub async fn update_app(
     grant_types: Option<&[String]>,
     scopes: Option<&[String]>,
     status: Option<i16>,
+    is_public: Option<bool>,
+    access_token_ttl: Option<i32>,
+    refresh_token_ttl: Option<i32>,
 ) -> Result<()> {
     sqlx::query(
         "UPDATE apps SET name = COALESCE($2, name), description = COALESCE($3, description), \
          redirect_uris = COALESCE($4, redirect_uris), grant_types = COALESCE($5, grant_types), \
-         scopes = COALESCE($6, scopes), status = COALESCE($7, status) WHERE id = $1",
+         scopes = COALESCE($6, scopes), status = COALESCE($7, status), \
+         is_public = COALESCE($8, is_public), access_token_ttl = COALESCE($9, access_token_ttl), \
+         refresh_token_ttl = COALESCE($10, refresh_token_ttl), updated_at = now() WHERE id = $1",
     )
     .bind(id)
     .bind(name)
@@ -687,6 +697,9 @@ pub async fn update_app(
     .bind(grant_types)
     .bind(scopes)
     .bind(status)
+    .bind(is_public)
+    .bind(access_token_ttl)
+    .bind(refresh_token_ttl)
     .execute(db)
     .await?;
     Ok(())

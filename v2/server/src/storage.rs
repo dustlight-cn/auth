@@ -3,7 +3,7 @@
 //! Two backends share one interface:
 //!   * `local` - files under `storage.root` (default, no external dependency);
 //!   * `s3`    - any S3 compatible object storage (Tencent COS, Aliyun OSS, AWS S3, MinIO),
-//!               signed with AWS Signature Version 4.
+//!     signed with AWS Signature Version 4.
 //!
 //! The database only stores the object key; serving goes through this server so switching
 //! backends never changes a public URL.
