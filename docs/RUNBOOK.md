@@ -168,3 +168,13 @@ HEALTH: ok
 
 有 `kubectl` 与可用 kubeconfig 时（例如在运维机上 `export KUBECONFIG=...`），会额外检查 Pod 就绪、CronJob 计划与失败 Job。
 脚本退出码即问题数量，可直接用于巡检任务。
+## 7.6 容量与中断预算
+
+| 项 | 现状 | 含义 |
+| --- | --- | --- |
+| HPA | server / web 各 2–6 副本，CPU 70% 触发 | 指标服务正常，`ScalingActive=True` |
+| 节点余量 | node-3 CPU 请求 9%、内存请求 15% | 扩到 6 副本（每副本 100m/128Mi）仍有充足余量 |
+| PDB | server / web 各 `minAvailable: 1` | 节点排空或滚动时最多同时停 1 个副本 |
+| v1 | `api.dustlight.cn` 仍返回 200 | 切换前可随时回滚 |
+
+注意 node-3 CPU limits 已超卖到 98%，属于集群既有状况；我们的服务是请求量小、限制宽松的一类，受影响有限，但节点整体负载高时仍可能被挤占。
