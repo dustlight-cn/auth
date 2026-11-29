@@ -1114,3 +1114,12 @@ root avatar：200（21828 字节）
 ```
 
 `v2/deploy/k8s/test-instances.yaml` 顶部已加醒目注释，说明测试实例必须使用独立前缀。
+### 防复发
+
+除了改配置，服务端也加了一条启动告警：当实例开启了"验证码明文返回"（`AUTH_DEV_EXPOSE_CODES=1`，即测试实例特征）时，日志会打印
+
+```
+WARN dev code exposure is enabled on this instance; keep AUTH_S3_PREFIX separate from production prefix=upload/auth-v2-test/
+```
+
+生产实例不会出现这条告警，可作为"测试实例是否误用生产前缀"的检查点。

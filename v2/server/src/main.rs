@@ -25,6 +25,14 @@ async fn main() {
         }
     };
     auth_server::settings::spawn_refresh(state.clone(), std::time::Duration::from_secs(1));
+    if state.cfg.codes.dev_expose {
+        // A test instance that shares the production bucket can delete real avatars/logos:
+        // the suites upload and remove media by id.
+        tracing::warn!(
+            prefix = %state.cfg.storage.s3.prefix,
+            "dev code exposure is enabled on this instance; keep AUTH_S3_PREFIX separate from production"
+        );
+    }
     // warn (do not fail) when the seeded root password was never changed
     if let Ok(Some((hash,))) =
         sqlx::query_as::<_, (String,)>("SELECT password_hash FROM users WHERE id = 0")
