@@ -1013,3 +1013,29 @@ CONFIDENTIAL JOURNEY: pass=11 fail=0
 ```
 
 > 期间遇到两个验证脚本问题（devbox 里 IPv6 解析优先导致偶发 `Name or service not known`、以及 urllib 自动跟随 302 到 `example.com`），都已绕过；产品侧无问题。
+## 五十七、滚动更新零中断（第五十四轮）
+
+压测式验证：在一个探针 Pod 里每 0.3 秒请求一次 `/readyz`，同时滚动重启 web 与 server。
+
+**改进前**（150 次请求）：
+
+```
+PROBE total=150 ok=149 bad=1
+bad: 502        ← 旧 Pod 已停止监听，ingress 还没把它从后端摘掉
+```
+
+修复：
+
+| 位置 | 改动 |
+| --- | --- |
+| web Dockerfile | `STOPSIGNAL SIGQUIT`，让 nginx 优雅退出而不是直接断开 |
+| web / server Deployment | `preStop: sleep 5`，先让 ingress 摘除后端再停进程 |
+| web / server Deployment | `terminationGracePeriodSeconds: 30` |
+
+**改进后**（同时重启 web 与 server，150 次请求）：
+
+```
+PROBE total=150 ok=150 bad=0
+```
+
+改动同时体现在 Helm chart 与线上 release（`helm upgrade --reuse-values`）。

@@ -20,6 +20,7 @@ spec:
         app.kubernetes.io/component: web
     spec:
       serviceAccountName: {{ default (include "auth.fullname" .) .Values.serviceAccount.name }}
+      terminationGracePeriodSeconds: 30
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -40,6 +41,10 @@ spec:
             periodSeconds: {{ .Values.web.probes.liveness.periodSeconds }}
             failureThreshold: {{ .Values.web.probes.liveness.failureThreshold }}
           resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          # let the ingress drop this pod from its endpoint list before nginx stops
+          lifecycle:
+            preStop:
+              exec: {command: ["sleep", "5"]}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

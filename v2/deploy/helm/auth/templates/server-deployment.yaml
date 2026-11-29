@@ -23,6 +23,7 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
       serviceAccountName: {{ default (include "auth.fullname" .) .Values.serviceAccount.name }}
+      terminationGracePeriodSeconds: 30
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -103,6 +104,10 @@ spec:
             periodSeconds: {{ .Values.server.probes.liveness.periodSeconds }}
             failureThreshold: {{ .Values.server.probes.liveness.failureThreshold }}
           resources: {{- toYaml .Values.server.resources | nindent 12 }}
+          # the server shuts down gracefully; give the ingress time to drop this pod first
+          lifecycle:
+            preStop:
+              exec: {command: ["sleep", "5"]}
           securityContext: {{- toYaml .Values.server.securityContext | nindent 12 }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
