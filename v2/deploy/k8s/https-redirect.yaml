@@ -1,0 +1,39 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: dustlight
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# HTTP -> HTTPS redirect for auth.dustlight.cn.
+#
+# The main ingress must keep serving /.well-known/acme-challenge over plain HTTP, so the
+# redirect lives on its own Ingress that only listens on the `web` entrypoint. Traefik picks
+# the longest matching rule, so the ACME path still reaches the challenge server.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: auth-v2-https-redirect
+  namespace: dustlight
+  labels:
+    app.kubernetes.io/instance: auth-v2
+    app.kubernetes.io/name: auth
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: dustlight-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: auth.dustlight.cn
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: auth-v2-auth-web
+                port:
+                  name: http

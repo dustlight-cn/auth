@@ -908,3 +908,29 @@ localStorage: auth.v2.user = "{ broken json"
 页面：`/`、`/security`、`/grants`、`/organizations`、`/apps`、`/admin/users`、`/admin/audit`、`/admin/settings`、`/docs`。
 
 同时监控 JS 异常：**0 条**；27 组全部落在预期路由上（没有异常跳转）。
+## 五十三、强制 HTTPS（第五十轮）
+
+之前 `http://auth.dustlight.cn/login` 直接返回 200，等于允许明文访问登录页。已补上强制跳转：
+
+```yaml
+Middleware redirect-https (traefik.io/v1alpha1)
+  redirectScheme: {scheme: https, permanent: true}
+
+Ingress auth-v2-https-redirect
+  annotations:
+    router.entrypoints: web            # 只挂 HTTP 入口
+    router.middlewares: dustlight-redirect-https@kubernetescrd
+```
+
+**没有**在主 ingress 上直接加注解，因为它同时承载 `/.well-known/acme-challenge`；Traefik 按最长路径匹配，独立 ingress 只处理其余路径，证书续期的 HTTP-01 校验仍走明文。
+
+验证：
+
+| 请求 | 之前 | 现在 |
+| --- | --- | --- |
+| `http://…/login` | 200（明文页面） | **301 → https://…/login** |
+| `http://…/.well-known/acme-challenge/x` | 503（无 solver） | 503（**未跳转**，续期不受影响） |
+| `https://…/login` | 200 | 200 |
+| `https://…/readyz` | 200 | 200 |
+
+清单保存在 `v2/deploy/k8s/https-redirect.yaml`。
