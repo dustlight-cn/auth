@@ -745,3 +745,18 @@ user.login_failed  操作人: root · user 0 · 10.42.2.112 · curl/8.13.0
 ```
 
 长 UA 用 `ellipsis` 截断；桌面 1440 与移动 390 宽度下均无横向溢出。
+
+## 四十二、root 的密码与头像补迁移（第三十九轮）
+
+用户指出：v1 的 root 有自己的密码和头像，而 v2 里 root 还是种子密码、头像为空。确认属实——导入脚本对所有用户按 id 插入，root 因已存在被 ON CONFLICT DO NOTHING 跳过，密码与头像都没搬。
+
+已修复：
+
+| 项 | 处理 | 验证 |
+| --- | --- | --- |
+| 密码 | 把 v1 users.password（bcrypt $2a$10$）写回 v2 root | 与 v1 哈希前缀/长度一致（60 位）；123456 已不再可登录（401） |
+| 头像 | 从 v1 取 upload/auth/users/0/avatar（JPEG 21828 字节），上传到 upload/auth-v2/avatars/0.jpg，写回 avatar_key | GET /v2/users/0/avatar → 200 image/jpeg 21828 字节 |
+
+v2/migrate/0003_mysql_import.sql 也补上了 root 的密码回填，避免重跑迁移时再次漏掉。
+
+备注：若 root 的 v1 密码已遗忘，可用一次性 Pod（pip install bcrypt）生成新哈希后写库恢复；这条恢复路径本轮已验证可行。
