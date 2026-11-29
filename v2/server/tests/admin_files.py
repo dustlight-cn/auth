@@ -59,16 +59,22 @@ root_token = root["access_token"]
 root_uid = root["user"]["uid"]
 
 print("== avatar ==")
+# use a throwaway account: touching uid 0 would delete the real root avatar from the shared bucket
+avatar_name = f"avatar{int(time.time()) % 1000000}"
+call("POST", "/v2/auth/register", body={"username": avatar_name, "password": "Tq7#vLm2pR"}, expect=200)
+avatar_login = json.loads(call("POST", "/v2/auth/login", body={"login": avatar_name, "password": "Tq7#vLm2pR"}, expect=200)[2])
+avatar_token = avatar_login["access_token"]
+avatar_uid = avatar_login["user"]["uid"]
 img = png_bytes()
-status, data, _, _ = call("PUT", f"/v2/users/{root_uid}/avatar", raw=img, content_type="image/png", token=root_token, expect=200)
-check(data and data.get("avatar") == f"/v2/users/{root_uid}/avatar", "avatar uploaded")
-status, _, payload, ctype = call("GET", f"/v2/users/{root_uid}/avatar", expect=200)
+status, data, _, _ = call("PUT", f"/v2/users/{avatar_uid}/avatar", raw=img, content_type="image/png", token=avatar_token, expect=200)
+check(data and data.get("avatar") == f"/v2/users/{avatar_uid}/avatar", "avatar uploaded")
+status, _, payload, ctype = call("GET", f"/v2/users/{avatar_uid}/avatar", expect=200)
 check(payload == img and ctype == "image/png", "avatar served back byte for byte")
-status, _, _, _ = call("PUT", f"/v2/users/{root_uid}/avatar", raw=b"not an image", content_type="image/png", token=root_token, expect=400)
+status, _, _, _ = call("PUT", f"/v2/users/{avatar_uid}/avatar", raw=b"not an image", content_type="image/png", token=avatar_token, expect=400)
 check(True, "non image body rejected")
-status, _, _, _ = call("DELETE", f"/v2/users/{root_uid}/avatar", token=root_token, expect=200)
+status, _, _, _ = call("DELETE", f"/v2/users/{avatar_uid}/avatar", token=avatar_token, expect=200)
 check(True, "avatar removed")
-call("GET", f"/v2/users/{root_uid}/avatar", expect=404)
+call("GET", f"/v2/users/{avatar_uid}/avatar", expect=404)
 check(True, "removed avatar returns 404")
 
 print("== admin users ==")

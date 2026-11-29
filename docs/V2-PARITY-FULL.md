@@ -1081,3 +1081,36 @@ users 55 | groups 109 | apps 110 | sessions 26 | audit_logs 447
 再验证登录态：重启前后 `/v2/me` 均为 **200**（令牌在 Redis、会话行在 PG，都在）。
 
 结论：数据库重启属于**可自愈**故障，不需要人工介入；只有单节点这一层风险（同时挂掉就没有第二副本）仍需你决策是否加节点。
+## 六十、root 头像反复消失的真正原因（第五十七轮）
+
+`auth-media-check` 在 18:02 报出：
+
+```
+checked 19 media objects, 1 missing
+MISSING avatar 0 -> upload/auth-v2/avatars/0.jpg (HTTP 404)
+```
+
+这已经是 root 头像第三次消失。这次找到了根因：
+
+**测试套件与生产共用同一个 COS 前缀。**
+
+- `admin_files.py` 里有一步"上传头像 → 读取 → 删除"，用的是 **root（uid 0）**
+- 测试实例的 `AUTH_S3_PREFIX` 与生产相同：`upload/auth-v2/`
+- 于是每次跑回归，都会把生产 root 的 `avatars/0.jpg` 删掉
+
+也就是说：**我们自己每跑一次测试，就删一次用户头像。**
+
+修复（两层）：
+
+1. 测试实例改用独立前缀 `AUTH_S3_PREFIX=upload/auth-v2-test/`，再也碰不到生产对象
+2. `admin_files.py` 的头像步骤改为注册一个临时账号来测，不再碰 uid 0
+
+验证：
+
+```
+media-check：checked 19 media objects, 0 missing
+root avatar：200（21828 字节）
+全量回归：218 项全绿
+```
+
+`v2/deploy/k8s/test-instances.yaml` 顶部已加醒目注释，说明测试实例必须使用独立前缀。

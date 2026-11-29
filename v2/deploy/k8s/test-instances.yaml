@@ -4,7 +4,11 @@
 #   auth-v2-captcha  dev codes on, captcha on  -> the "enforcing" side of captcha.py
 #
 # Both share the auth_test database (its own, so the production data stays clean) and use
-# different Redis databases. Production (auth-v2-auth-server) has AUTH_DEV_EXPOSE_CODES unset.
+# different Redis databases.
+#
+# IMPORTANT: the test deployments must set AUTH_S3_PREFIX=upload/auth-v2-test/ . The suites
+# upload and delete avatars/logos, and with the production prefix they would delete real
+# objects from the shared bucket (this is how root's avatar kept disappearing). Production (auth-v2-auth-server) has AUTH_DEV_EXPOSE_CODES unset.
 #
 # Deploy:
 #   kubectl -n dustlight apply -f v2/deploy/k8s/test-instances.yaml
