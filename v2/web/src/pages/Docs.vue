@@ -10,13 +10,27 @@
 
     <div v-if="loading" class="card row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
 
-    <SectionCard v-for="tag in filteredTags" :key="tag.name" :title="tag.name" :description="tag.description" flush>
+    <EmptyState
+      v-if="!loading && !filteredTags.length"
+      icon="search_off"
+      :title="t('docs.noMatch')"
+      :text="t('docs.noMatchHint')"
+    />
+
+    <SectionCard
+      v-for="tag in filteredTags"
+      :key="tag.name"
+      :title="tag.label"
+      :description="`${tag.description}${tag.description ? ' 路 ' : ''}${tag.operations.length} ${t('docs.operations')}`"
+      flush
+    >
       <q-expansion-item v-for="op in tag.operations" :key="op.key" group dense class="doc-op">
         <template #header>
           <div class="cluster doc-row">
             <span class="method" :class="`method--${op.method}`">{{ op.method.toUpperCase() }}</span>
             <span class="doc-path">{{ op.path }}</span>
             <span class="doc-summary ellipsis">{{ op.summary }}</span>
+            <span v-if="op.secured" class="chip doc-chip">{{ t("docs.secured") }}</span>
           </div>
         </template>
         <div class="doc-body">
@@ -27,8 +41,16 @@
           <pre class="doc-code">{{ op.request || "—" }}</pre>
           <div class="doc-label">{{ t("docs.response") }}</div>
           <pre class="doc-code">{{ op.response || "—" }}</pre>
-          <div class="doc-label">curl</div>
+          <div class="doc-label">{{ t("docs.curl") }}</div>
           <pre class="doc-code">{{ op.curl }}</pre>
+          <div class="cluster doc-actions">
+            <button class="btn btn--ghost btn--sm" @click="copyPath(op.path)">
+              <q-icon name="content_copy" size="16px" />{{ t("docs.copyPath") }}
+            </button>
+            <button class="btn btn--ghost btn--sm" @click="copyCurl(op.curl)">
+              <q-icon name="content_copy" size="16px" />{{ t("docs.copyCurl") }}
+            </button>
+          </div>
         </div>
       </q-expansion-item>
     </SectionCard>
@@ -41,6 +63,7 @@ import { Notify } from "quasar";
 import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
+import EmptyState from "../components/EmptyState.vue";
 import { showError } from "../errors";
 
 interface Operation {
@@ -52,10 +75,12 @@ interface Operation {
   request: string;
   response: string;
   curl: string;
+  secured: boolean;
 }
 
 interface TagGroup {
   name: string;
+  label: string;
   description: string;
   operations: Operation[];
 }
@@ -63,6 +88,21 @@ interface TagGroup {
 const spec = ref<any>(null);
 const loading = ref(true);
 const query = ref("");
+
+const tagLabels: Record<string, string> = {
+  auth: "认证",
+  me: "个人资料",
+  groups: "组织",
+  apps: "应用",
+  files: "文件",
+  admin: "平台管理",
+  oauth: "OAuth 2.1",
+  oidc: "OpenID Connect",
+  tokens: "令牌",
+  sessions: "会话",
+  docs: "文档",
+  health: "健康检查",
+};
 
 const tagDescriptions: Record<string, string> = {
   auth: "注册、登录、邮箱验证与密码重置",
@@ -89,7 +129,14 @@ const tags = computed<TagGroup[]>(() => {
   for (const [path, item] of Object.entries<any>(spec.value.paths || {})) {
     for (const [method, op] of Object.entries<any>(item)) {
       const tag = (op.tags && op.tags[0]) || "other";
-      if (!groups.has(tag)) groups.set(tag, { name: tag, description: tagDescriptions[tag] || "", operations: [] });
+      if (!groups.has(tag)) {
+        groups.set(tag, {
+          name: tag,
+          label: tagLabels[tag] || tag,
+          description: tagDescriptions[tag] || "",
+          operations: [],
+        });
+      }
       const requestSchema = op.requestBody?.content?.["application/json"]?.schema;
       const binary = op.requestBody?.content?.["image/png"]?.schema;
       const responseSchema = op.responses?.["200"]?.content?.["application/json"]?.schema;
@@ -104,10 +151,11 @@ const tags = computed<TagGroup[]>(() => {
         request: requestSchema ? JSON.stringify(resolve(requestSchema), null, 2) : binary ? "binary image body" : "",
         response: responseSchema ? JSON.stringify(resolve(responseSchema), null, 2) : op.responses?.["200"]?.description || "",
         curl: `curl -X ${String(method).toUpperCase()} "${location.origin}${path}"${auth}${bodyArg}`,
+        secured: (op.security || []).length > 0,
       });
     }
   }
-  const order = ["auth", "me", "groups", "apps", "files", "admin", "oauth", "oidc"];
+  const order = ["auth", "me", "groups", "apps", "files", "tokens", "sessions", "admin", "oauth", "oidc", "health", "docs"];
   return [...groups.values()].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
 });
 
@@ -118,6 +166,23 @@ const filteredTags = computed(() => {
     .map((tag) => ({ ...tag, operations: tag.operations.filter((op) => `${op.method} ${op.path} ${op.summary}`.toLowerCase().includes(q)) }))
     .filter((tag) => tag.operations.length > 0);
 });
+
+async function copyText(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    Notify.create({ type: "positive", message: t("common.copied") });
+  } catch {
+    Notify.create({ type: "warning", message: label });
+  }
+}
+
+function copyPath(path: string) {
+  copyText(path, path);
+}
+
+function copyCurl(curl: string) {
+  copyText(curl, curl);
+}
 
 onMounted(async () => {
   try {
