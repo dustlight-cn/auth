@@ -969,3 +969,27 @@ Retry-After: 60
 ```
 
 回归：13 项单测 + 218 项集成测试全绿。
+## 五十五、端到端用户旅程验证（第五十二轮）
+
+用真实账号在**生产**走完整条链路（不依赖测试实例）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| 注册（图形验证码） | 200 |
+| 登录（图形验证码） | 200，拿到 access/refresh/session |
+| 创建组织 | 200 |
+| 创建应用（公开客户端 + PKCE） | 200 |
+| `GET /oauth/authorize` | 200 `consent_required`，下发 `AUTH_SESSION` cookie |
+| `POST /oauth/authorize` 同意 | 返回带 `code` 的回调地址 |
+| 用 code + PKCE 换令牌 | 200，含 access / refresh / id_token |
+| `/userinfo` | 200，返回 `sub`、`preferred_username`、`name` |
+| 我的授权列表 | 出现该应用 |
+| 撤销授权 | 200 |
+| 撤销后 `/userinfo` | 401（令牌立即失效） |
+| 撤销后 refresh | 400（不能续期） |
+
+```
+JOURNEY: pass=14 fail=0
+```
+
+> 过程中有两次"失败"是验证脚本自身写错了（`/userinfo` 忘了带 Authorization 头），修正后 14 项全过；产品侧无问题。
