@@ -1063,3 +1063,21 @@ kubectl -n dustlight delete pod auth-v2-auth-redis-0
 | 已登录用户的令牌 | 失效 | 重启前后 `/v2/me` 均 200（AOF 持久化 + 自动重连） |
 
 回归：218 项集成测试 + 13 项单测全绿。
+## 五十九、PostgreSQL 重启验证（第五十六轮）
+
+接着上一条，把 PostgreSQL 也真删了一次：
+
+```
+delete pod auth-v2-auth-postgres-0
+→ readyz: 503,503,503,503,503,200   （约 10 秒恢复）
+```
+
+恢复后核对数据：
+
+```
+users 55 | groups 109 | apps 110 | sessions 26 | audit_logs 447
+```
+
+再验证登录态：重启前后 `/v2/me` 均为 **200**（令牌在 Redis、会话行在 PG，都在）。
+
+结论：数据库重启属于**可自愈**故障，不需要人工介入；只有单节点这一层风险（同时挂掉就没有第二副本）仍需你决策是否加节点。
