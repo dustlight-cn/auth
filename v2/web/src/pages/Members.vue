@@ -2,6 +2,10 @@
   <AppPage>
     <OrgHeader :gid="gid" tab="members">
       <template #actions>
+        <div v-if="members.length > 5" class="search">
+          <q-icon name="search" size="18px" />
+          <input v-model="query" class="search__input" :placeholder="t('members.search')" />
+        </div>
         <button v-if="canManage" class="btn btn--primary" @click="dialog = true">
           <q-icon name="person_add" size="18px" />{{ t("members.add") }}
         </button>
@@ -13,8 +17,9 @@
     <SectionCard>
       <div v-if="loading" class="row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
       <EmptyState v-else-if="!members.length" icon="group" :title="t('members.emptyTitle')" :text="t('members.emptyText')" />
+      <EmptyState v-else-if="!filtered.length" icon="search_off" :title="t('members.noMatch')" :text="t('members.noMatchHint')" />
       <div v-else class="rows">
-        <div v-for="member in members" :key="member.uid" class="row">
+        <div v-for="member in filtered" :key="member.uid" class="row">
           <div class="row__avatar">
             <img v-if="member.avatar" :src="member.avatar" alt="" />
             <span v-else>{{ (member.display_name || member.username).slice(0, 1).toUpperCase() }}</span>
@@ -27,17 +32,37 @@
             <div class="row__meta">@{{ member.username }}</div>
           </div>
           <div class="row__side">
-            <select
-              v-if="canManage"
-              class="input select--sm"
-              :value="member.role"
-              @change="changeRole(member, ($event.target as HTMLSelectElement).value)"
+            <q-btn
+              v-if="canManage && member.uid !== session.user?.uid"
+              flat
+              dense
+              no-caps
+              class="chip chip--menu"
+              :class="member.role === 'owner' ? 'chip--brand' : ''"
             >
-              <option value="owner">{{ t("members.roleOwner") }}</option>
-              <option value="member">{{ t("members.roleMember") }}</option>
-            </select>
+              {{ roleLabel(member.role) }}
+              <q-icon name="expand_more" size="16px" />
+              <q-menu anchor="bottom right" self="top right">
+                <q-list class="menu">
+                  <q-item clickable :disable="member.role === 'owner'" @click="changeRole(member, 'owner')">
+                    <q-item-section>{{ t("members.roleOwner") }}</q-item-section>
+                  </q-item>
+                  <q-item clickable :disable="member.role === 'member'" @click="changeRole(member, 'member')">
+                    <q-item-section>{{ t("members.roleMember") }}</q-item-section>
+                  </q-item>
+                </q-list>
+              </q-menu>
+            </q-btn>
             <span v-else class="chip" :class="member.role === 'owner' ? 'chip--brand' : ''">{{ roleLabel(member.role) }}</span>
-            <q-btn v-if="canManage" flat dense round icon="person_remove" size="sm" @click="remove(member)" />
+            <q-btn
+              v-if="canManage && member.uid !== session.user?.uid"
+              flat
+              dense
+              round
+              icon="person_remove"
+              size="sm"
+              @click="remove(member)"
+            />
           </div>
         </div>
       </div>
@@ -97,11 +122,22 @@ interface Member {
 const route = useRoute();
 const gid = computed(() => String(route.params.gid));
 const members = ref<Member[]>([]);
+const query = ref("");
 const loading = ref(false);
 const busy = ref(false);
 const dialog = ref(false);
 const username = ref("");
 const role = ref("member");
+const filtered = computed(() => {
+  const needle = query.value.trim().toLowerCase();
+  if (!needle) return members.value;
+  return members.value.filter(
+    (member) =>
+      member.username.toLowerCase().includes(needle) ||
+      (member.display_name || "").toLowerCase().includes(needle),
+  );
+});
+
 const canManage = computed(() => session.currentGroup?.role === "owner" || session.user?.is_platform_admin === true);
 
 function roleLabel(value?: string) {

@@ -754,6 +754,29 @@ select.input { cursor: pointer; }
   border-color: var(--brand);
 }
 
+.chip--menu {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  gap: 2px;
+}
+
+.chip--menu:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.chip-select--tight {
+  margin-top: var(--sp-2);
+  gap: var(--sp-1);
+}
+
+.chip--muted {
+  color: var(--ink-3);
+  background: var(--hover-2);
+}
+
 .chip--toggle.chip--brand {
   border-color: var(--brand);
   background: var(--brand-soft, #e8f0fe);
