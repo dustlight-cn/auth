@@ -61,9 +61,14 @@ def main():
     check(status == 401 and envelope(body), f"unauthenticated write -> {status}")
 
     print("== oversized body ==")
+    import time
+    probe = "errprobe%d" % (int(time.time()) % 1000000)
+    raw("POST", "/v2/auth/register",
+        json.dumps({"username": probe, "password": "Tq7#vLm2pR"}).encode(),
+        {"Content-Type": "application/json"})
     _, _, login_body = raw("POST", "/v2/auth/login",
-                        json.dumps({"login": "root", "password": "123456"}).encode(),
-                        {"Content-Type": "application/json"})
+                           json.dumps({"login": probe, "password": "Tq7#vLm2pR"}).encode(),
+                           {"Content-Type": "application/json"})
     token = json.loads(login_body)["access_token"] if login_body[:1] == b"{" else None
     if token:
         parsed = urllib.parse.urlparse(BASE)

@@ -8,7 +8,7 @@ Do not point this at production: the suites create and delete users, apps and gr
 belong on the dedicated test instance (http://auth-v2-test.dustlight.svc.cluster.local:8080)
 or behind `tests/sweep.sh`.
 """
-import json, sys, time, urllib.error, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8090"
 PASS = FAIL = 0
@@ -47,7 +47,7 @@ def login(name, password):
     return call("POST", "/v2/auth/login", body={"login": name, "password": password})[1]
 
 
-root = login("root", "123456")
+root = login(os.environ.get("ROOT_USER", "root"), os.environ.get("ROOT_PASSWORD", "123456"))
 token = root["access_token"]
 suffix = int(time.time()) % 1000000
 
@@ -92,11 +92,11 @@ try:
 
     print("== captcha switch ==")
     call("PATCH", "/v2/admin/settings", body={"captcha_enabled": True}, token=token, expect=200)
-    _, body = call("POST", "/v2/auth/login", body={"login": "root", "password": "123456"}, expect=400)
+    _, body = call("POST", "/v2/auth/login", body={"login": os.environ.get("ROOT_USER", "root"), "password": os.environ.get("ROOT_PASSWORD", "123456")}, expect=400)
     check(body.get("code") == 1006, "captcha is now required for login")
     _, captcha = call("GET", "/v2/auth/captcha", expect=200)
     _, ok = call("POST", "/v2/auth/login", body={
-        "login": "root", "password": "123456", "captcha_id": captcha["id"], "captcha_code": captcha["code"],
+        "login": os.environ.get("ROOT_USER", "root"), "password": os.environ.get("ROOT_PASSWORD", "123456"), "captcha_id": captcha["id"], "captcha_code": captcha["code"],
     }, expect=200)
     check("access_token" in ok, "captcha login succeeds")
     call("PATCH", "/v2/admin/settings", body={"captcha_enabled": False}, token=token, expect=200)

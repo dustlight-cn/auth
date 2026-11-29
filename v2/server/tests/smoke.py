@@ -11,6 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.parse
+import os
 import urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8090"
@@ -93,7 +94,7 @@ def main():
     check(user["username"] == username, "register creates the user")
     check(user["uid"].isdigit(), "uid is a string")
 
-    login = json.loads(call("POST", "/v2/auth/login", body={"login": "root", "password": "123456"}, expect=200)[1])
+    login = json.loads(call("POST", "/v2/auth/login", body={"login": os.environ.get("ROOT_USER", "root"), "password": os.environ.get("ROOT_PASSWORD", "123456")}, expect=200)[1])
     token = login["access_token"]
     check(login["user"]["is_platform_admin"] is True, "root is platform admin")
     check("refresh_token" in login, "login issues a refresh token")
