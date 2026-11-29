@@ -4,5 +4,5 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends postgresql-client ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir cryptography
-COPY backup_upload.py restore_from_s3.py /tools/
+COPY backup_upload.py restore_from_s3.py check_media.py /tools/
 WORKDIR /tools

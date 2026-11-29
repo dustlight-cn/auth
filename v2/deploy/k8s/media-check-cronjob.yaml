@@ -1,0 +1,32 @@
+# Weekly media integrity check: every avatar/logo/site icon referenced by the database must still
+# exist in object storage. A failing Job means a broken image somewhere in the console.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: auth-media-check, namespace: dustlight}
+spec:
+  schedule: "23 5 * * 1"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: node-3}
+          containers:
+            - name: check
+              image: auth/tools:v2-dev
+              imagePullPolicy: Never
+              command: ["python3", "/tools/check_media.py"]
+              env:
+                - {name: PGHOST, value: "auth-v2-auth-postgres"}
+                - {name: PGUSER, value: "auth"}
+                - {name: PGDATABASE, value: "auth_v2"}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: auth-v2-auth-postgres, key: password}}
+                - {name: AUTH_S3_ACCESS_KEY, valueFrom: {secretKeyRef: {name: cos-credentials, key: access-key}}}
+                - {name: AUTH_S3_SECRET_KEY, valueFrom: {secretKeyRef: {name: cos-credentials, key: secret-key}}}
+                - {name: AUTH_S3_BUCKET, value: "auth-1251585190"}
+                - {name: AUTH_S3_REGION, value: "ap-guangzhou"}

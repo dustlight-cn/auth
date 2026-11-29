@@ -760,3 +760,15 @@ user.login_failed  操作人: root · user 0 · 10.42.2.112 · curl/8.13.0
 v2/migrate/0003_mysql_import.sql 也补上了 root 的密码回填，避免重跑迁移时再次漏掉。
 
 备注：若 root 的 v1 密码已遗忘，可用一次性 Pod（pip install bcrypt）生成新哈希后写库恢复；这条恢复路径本轮已验证可行。
+
+## 四十四、媒体完整性巡检（第四十一轮）
+
+root 头像一度 404（控制台显示裂图），原因是数据库里的 `avatar_key` 指向的 COS 对象丢了。这类问题肉眼才能发现，因此新增自动巡检：
+
+| 项 | 内容 |
+| --- | --- |
+| 工具 | `v2/tools/check_media.py`：读取 `users.avatar_key`、`apps.logo_key`、`settings.site_icon`，逐个 HEAD 对象 |
+| 定时 | `CronJob auth-media-check`（每周一 05:23），有缺失即 Job 失败 |
+| 首次运行 | `checked 19 media objects, 0 missing`（8 头像 + 10 应用图标 + 1 站点图标） |
+
+镜像 `auth/tools:v2-dev` 同时包含 psql、python 与 SigV4 直连能力，不需要额外的 SDK。
