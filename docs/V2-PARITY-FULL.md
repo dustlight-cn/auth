@@ -993,3 +993,23 @@ JOURNEY: pass=14 fail=0
 ```
 
 > 过程中有两次"失败"是验证脚本自身写错了（`/userinfo` 忘了带 Authorization 头），修正后 14 项全过；产品侧无问题。
+## 五十六、机密客户端 / 刷新轮换 / 登出旅程（第五十三轮）
+
+上一条旅程覆盖的是公开客户端（PKCE），这一条覆盖机密客户端与令牌生命周期：
+
+| 步骤 | 结果 |
+| --- | --- |
+| 创建机密客户端 | 返回 `client_secret` |
+| `client_credentials` 授权 | 200，发 access token，**无 refresh token** |
+| 授权码 + PKCE + Basic 客户端认证 | 200，拿到 access / refresh / id_token |
+| 刷新令牌 | 200，返回**新的** refresh token |
+| 用旧的 refresh token 再刷新 | 400/401（一次性，轮换生效） |
+| 登出前 `/userinfo` | 200 |
+| `GET /oauth/logout?id_token_hint=…&post_logout_redirect_uri=…&state=bye` | 302，Location 回跳且带 `state=bye` |
+| 登出后 `/userinfo` | **401**（会话立即失效） |
+
+```
+CONFIDENTIAL JOURNEY: pass=11 fail=0
+```
+
+> 期间遇到两个验证脚本问题（devbox 里 IPv6 解析优先导致偶发 `Name or service not known`、以及 urllib 自动跟随 302 到 `example.com`），都已绕过；产品侧无问题。
