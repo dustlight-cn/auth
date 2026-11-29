@@ -597,6 +597,26 @@ select.input { cursor: pointer; }
 .method--post { background: var(--green-50); color: var(--green); }
 .method--patch, .method--put { background: var(--amber-50); color: #b06000; }
 .method--delete { background: var(--red-50); color: var(--red); }
+.audit-day {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--font-12);
+  font-weight: var(--weight-medium);
+  color: var(--ink-3);
+  background: var(--hover-1, #f7f8fa);
+  border-radius: var(--radius-sm);
+  margin: var(--sp-2) 0;
+}
+
+.chip--danger {
+  background: var(--red-50);
+  color: var(--red);
+}
+
+.row__avatar--danger {
+  background: var(--red-50);
+  color: var(--red);
+}
+
 .doc-actions {
   display: flex;
   gap: var(--sp-2);
