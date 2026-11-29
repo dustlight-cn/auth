@@ -57,3 +57,10 @@
 | 应用禁用状态 | `clients.status` | `apps.status` | **已按 v1 迁移**：v1 中 9 个被禁用的应用在 v2 同样为禁用 |
 
 前两项保留 v2 的默认值（v1 的 2–24 小时访问令牌偏长）；如果确有应用依赖长令牌，可单独把该应用的 `access_token_ttl` 调大。
+### v1 应用级角色标签（不迁移）
+
+v1 的 `roles` 是**按应用（cid）绑定**的自由文本标签，例如 `default/User`（53 人）、`default/Developer`（4 人）、`813706d4fc30000/cow`（3 人），共 76 条关联、跨 55 个用户。
+
+这些标签只在 v1 内部用于展示/管理，未进入令牌或 userinfo 声明（v1 `AuthAccessTokenConverter` 读取的是 Spring 的 `client_authorities`，与这些标签无关）。
+
+v2 用「组织 + 组织角色（owner/member）+ 应用归属」表达权限，因此**不迁移**这些自由文本标签；`Root`/`Administrator` 两类已映射为 `platform_admins`（2 人，与 v1 一致）。
