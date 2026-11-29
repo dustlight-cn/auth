@@ -101,18 +101,29 @@ export function isOwner(): boolean {
   return currentRole() === "owner" || session.user?.is_platform_admin === true;
 }
 
+// A corrupted entry (older format, manual edit) must not blank the whole console.
+function readStored<T>(key: string): T | null {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    localStorage.removeItem(key);
+    return null;
+  }
+}
+
 export function restoreSession() {
   const storedToken = localStorage.getItem(STORAGE_TOKEN);
-  const storedUser = localStorage.getItem(STORAGE_USER);
+  const storedUser = readStored<CurrentUser>(STORAGE_USER);
   if (storedToken && storedUser) {
     session.token = storedToken;
-    session.user = JSON.parse(storedUser) as CurrentUser;
+    session.user = storedUser;
     setToken(storedToken);
-    const storedRefresh = localStorage.getItem(STORAGE_REFRESH);
-    setRefreshToken(storedRefresh);
-    const storedGroup = localStorage.getItem(STORAGE_GROUP);
+    setRefreshToken(localStorage.getItem(STORAGE_REFRESH));
+    const storedGroup = readStored<GroupRef>(STORAGE_GROUP);
     if (storedGroup) {
-      session.currentGroup = JSON.parse(storedGroup) as GroupRef;
+      session.currentGroup = storedGroup;
     } else if (session.user?.groups?.length) {
       selectGroup(session.user.groups[0]);
     }

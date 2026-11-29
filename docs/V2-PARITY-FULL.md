@@ -772,3 +772,19 @@ root 头像一度 404（控制台显示裂图），原因是数据库里的 `ava
 | 首次运行 | `checked 19 media objects, 0 missing`（8 头像 + 10 应用图标 + 1 站点图标） |
 
 镜像 `auth/tools:v2-dev` 同时包含 psql、python 与 SigV4 直连能力，不需要额外的 SDK。
+## 四十五、损坏的本地会话不再白屏（第四十二轮）
+
+调试时往浏览器 `localStorage` 塞了损坏的 JSON，结果整个控制台**白屏**：`restoreSession()` 里直接 `JSON.parse`，一旦解析失败就在模块初始化阶段抛错，页面什么都不渲染。
+
+真实场景也会遇到：旧版本写下的格式、手动改过 storage、或迁移前后字段变化。
+
+修复：读取 `auth.v2.user` / `auth.v2.group` 时用安全解析，解析失败就删掉该键并当作未登录。
+
+验证：
+
+```
+localStorage: auth.v2.user = "{ broken json"
+打开 / → 跳转 /login，登录页正常渲染
+损坏的 auth.v2.user 已被自动清除
+正常登录（含验证码）仍然成功，落地页 / 显示用户资料
+```
