@@ -98,6 +98,7 @@ spec:
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: {{ .Values.server.probes.readiness.periodSeconds }}
+            timeoutSeconds: 3
             failureThreshold: {{ .Values.server.probes.readiness.failureThreshold }}
           livenessProbe:
             httpGet: {path: /healthz, port: http}

@@ -6,22 +6,35 @@ use redis::AsyncCommands;
 use crate::error::Result;
 use crate::models::{PendingAuthorization, StoredCode, TokenRecord};
 
-pub async fn connect(url: &str) -> std::result::Result<ConnectionManager, redis::RedisError> {
-    redis::Client::open(url)?.get_connection_manager().await
+pub async fn connect(url: &str) -> std::result::Result<redis::Client, redis::RedisError> {
+    let client = redis::Client::open(url)?;
+    // fail fast at startup when the URL is wrong or Redis is unreachable for a long time
+    let _ = client.get_multiplexed_tokio_connection().await?;
+    Ok(client)
 }
 
 #[derive(Clone)]
 pub struct Store {
-    conn: ConnectionManager,
+    // A connection that outlived a Redis restart can stay wedged (commands queue forever and the
+    // readiness probe never recovers). Opening a short-lived connection per call is cheap on a
+    // local Redis and always talks to the server that is running now.
+    client: redis::Client,
 }
 
 impl Store {
-    pub fn new(conn: ConnectionManager) -> Self {
-        Self { conn }
+    pub fn new(client: redis::Client) -> Self {
+        Self { client }
     }
 
-    fn client(&self) -> ConnectionManager {
-        self.conn.clone()
+    async fn conn(&self) -> Result<redis::aio::MultiplexedConnection> {
+        use std::time::Duration;
+        let config = redis::AsyncConnectionConfig::new()
+            .set_response_timeout(Duration::from_secs(2))
+            .set_connection_timeout(Duration::from_secs(2));
+        self.client
+            .get_multiplexed_async_connection_with_config(&config)
+            .await
+            .map_err(Into::into)
     }
 
     async fn set_json(
@@ -30,7 +43,7 @@ impl Store {
         value: &impl serde::Serialize,
         ttl_ms: i64,
     ) -> Result<()> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let payload = serde_json::to_string(value)?;
         if ttl_ms > 0 {
             redis::cmd("SET")
@@ -51,26 +64,26 @@ impl Store {
     }
 
     async fn get_json<T: serde::de::DeserializeOwned>(&self, key: String) -> Result<Option<T>> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let raw: Option<String> = conn.get(key).await?;
         Ok(raw.and_then(|raw| serde_json::from_str(&raw).ok()))
     }
 
     async fn del(&self, key: String) -> Result<()> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let _: i64 = redis::cmd("DEL").arg(key).query_async(&mut conn).await?;
         Ok(())
     }
 
     /// Round-trip a PING to Redis; used by the readiness probe.
     pub async fn ping(&self) -> Result<()> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let _: String = redis::cmd("PING").query_async(&mut conn).await?;
         Ok(())
     }
 
     pub async fn set_text(&self, key: String, value: &str, ttl_ms: i64) -> Result<()> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         if ttl_ms > 0 {
             redis::cmd("SET")
                 .arg(key)
@@ -90,7 +103,7 @@ impl Store {
     }
 
     pub async fn get_text(&self, key: String) -> Result<Option<String>> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         Ok(conn.get(key).await?)
     }
 
@@ -100,7 +113,7 @@ impl Store {
 
     /// Increment a counter, setting the TTL on first use. Returns the new value.
     pub async fn incr_with_ttl(&self, key: String, ttl_ms: i64) -> Result<i64> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let count: i64 = redis::cmd("INCR").arg(&key).query_async(&mut conn).await?;
         if count == 1 && ttl_ms > 0 {
             let _: i64 = redis::cmd("PEXPIRE")
@@ -114,7 +127,7 @@ impl Store {
 
     /// Remember that a session was revoked, so its still cached access tokens are refused.
     pub async fn mark_session_revoked(&self, session_id: &str, ttl_ms: i64) -> Result<()> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let key = "v2:revoked_sessions";
         let _: i64 = redis::cmd("SADD")
             .arg(key)
@@ -132,7 +145,7 @@ impl Store {
     }
 
     pub async fn is_session_revoked(&self, session_id: &str) -> Result<bool> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let member: i64 = redis::cmd("SISMEMBER")
             .arg("v2:revoked_sessions")
             .arg(session_id)
@@ -177,7 +190,7 @@ impl Store {
 
     /// Codes are single use: read and delete atomically.
     pub async fn take_code(&self, code: &str) -> Result<Option<StoredCode>> {
-        let mut conn = self.client();
+        let mut conn = self.conn().await?;
         let raw: Option<String> = redis::cmd("GETDEL")
             .arg(format!("v2:code:{code}"))
             .query_async(&mut conn)

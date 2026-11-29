@@ -1039,3 +1039,27 @@ PROBE total=150 ok=150 bad=0
 ```
 
 改动同时体现在 Helm chart 与线上 release（`helm upgrade --reuse-values`）。
+## 五十八、Redis 重启后自动恢复（第五十五轮）
+
+压测时发现一个真实的可用性缺陷：**Redis 重启后，auth 服务不会自动恢复**，所有副本一直处于 unready，直到手工重启 Pod。
+
+复现：
+
+```
+kubectl -n dustlight delete pod auth-v2-auth-redis-0
+→ /readyz 连续返回 503/502
+→ 服务不可用，直到 rollout restart 才恢复
+```
+
+原因：`ConnectionManager` 在 Redis 重启后缓存的连接处于半开状态，后续命令排队等待；进程内的连接永远不会重建。
+
+修复方案：**每次命令打开一条短连接**（本地 Redis 上开销约 0.1–0.2ms），连接超时与响应超时都设为 2 秒；`/readyz` 也走同样的路径，因此探测到的是"现在能不能连上"，而不是"启动时连上过没有"。
+
+验证：
+
+| 场景 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 重启 Redis 后 `/readyz` | 持续 502，需重启 Pod | 约 8 秒内恢复 200，且保持稳定 |
+| 已登录用户的令牌 | 失效 | 重启前后 `/v2/me` 均 200（AOF 持久化 + 自动重连） |
+
+回归：218 项集成测试 + 13 项单测全绿。

@@ -14,10 +14,16 @@ pub async fn healthz() -> StatusCode {
 
 /// `GET /readyz` -- the service can serve traffic: database and Redis are reachable.
 pub async fn readyz(State(state): State<SharedState>) -> Response {
-    let db = sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&state.db)
-        .await;
-    let redis = state.store.ping().await;
+    // never let the probe hang: a stuck dependency must surface as "not ready" quickly
+    let db = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&state.db),
+    )
+    .await
+    .unwrap_or_else(|_| Err(sqlx::Error::PoolTimedOut));
+    let redis = tokio::time::timeout(std::time::Duration::from_secs(3), state.store.ping())
+        .await
+        .unwrap_or_else(|_| Err(crate::error::ApiError::internal("redis ping timed out")));
     match (db.is_ok(), redis.is_ok()) {
         (true, true) => (StatusCode::OK, axum::Json(json!({ "status": "ready" }))).into_response(),
         (db_ok, redis_ok) => (
