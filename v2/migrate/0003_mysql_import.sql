@@ -38,6 +38,14 @@ FROM v1.users
 WHERE uid ~ '^[0-9]+$' AND uid <> '0' AND username IS NOT NULL
 ON CONFLICT (id) DO NOTHING;
 
+-- the root account already exists (seeded), so copy its v1 password instead of inserting.
+-- Without this the deployment keeps the seed password and root cannot sign in with the v1 one.
+UPDATE users u
+SET password_hash = v.password,
+    updated_at = now()
+FROM v1.users v
+WHERE u.id = 0 AND v.uid = '0';
+
 INSERT INTO platform_admins (user_id, created_at)
 SELECT DISTINCT ur.uid::bigint, now()
 FROM v1.user_role ur JOIN v1.roles r ON r.rid = ur.rid
