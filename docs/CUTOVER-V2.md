@@ -48,3 +48,12 @@
 2. 邮件：`AUTH_MAIL_MODE=smtp` + `AUTH_SMTP_*`（Exmail）
 3. 观察一周后下线 v1，并删除 `dustlight` 里的 `auth-service-*` 工作负载
 4. 把 lego 续期 CronJob 的告警接上（续期失败要能通知到人）
+## 与 v1 的已知差异（有意为之）
+
+| 项 | v1 | v2 | 说明 |
+| --- | --- | --- | --- |
+| access token 有效期 | 按应用配置，2–24 小时 | 15 分钟（默认） | 更短更安全；配合 refresh 轮换，客户端行为不变 |
+| refresh token 有效期 | 按应用配置，1–7 天 | 30 天 | 便于长期会话；撤销仍即时生效 |
+| 应用禁用状态 | `clients.status` | `apps.status` | **已按 v1 迁移**：v1 中 9 个被禁用的应用在 v2 同样为禁用 |
+
+前两项保留 v2 的默认值（v1 的 2–24 小时访问令牌偏长）；如果确有应用依赖长令牌，可单独把该应用的 `access_token_ttl` 调大。
