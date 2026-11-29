@@ -1,6 +1,6 @@
 <template>
   <AppPage :title="t('settings.platformTitle')" :subtitle="t('settings.platformSubtitle')">
-    <SectionCard :title="t('settings.platformTitle')" :description="t('settings.platformHint')">
+    <SectionCard :title="t('settings.sectionSite')" :description="t('settings.platformHint')">
       <div v-if="!loaded" class="row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
       <div v-else class="stack--tight">
         <div class="field">
@@ -10,6 +10,15 @@
         <div class="field">
           <label class="field__label">{{ t("settings.passwordMinLength") }}</label>
           <input v-model.number="form.password_min_length" class="input input--short" type="number" min="6" max="72" />
+          <span class="field__hint">{{ t("settings.passwordMinLengthHint") }}</span>
+        </div>
+
+        <div class="setting-row">
+          <div class="grow">
+            <div class="info-row__label">{{ t("settings.captchaMode") }}</div>
+            <div class="info-row__value">{{ captchaModeLabel }}</div>
+          </div>
+          <span class="chip">{{ publicConfig.captcha_mode === "recaptcha" ? "reCAPTCHA" : "builtin" }}</span>
         </div>
         <div class="setting-row">
           <div class="grow">
@@ -27,7 +36,9 @@
         </div>
       </div>
       <template #footer>
-        <button class="btn btn--primary" :disabled="busy" @click="save">{{ t("common.save") }}</button>
+        <span v-if="dirty" class="field__hint grow">{{ t("settings.unsaved") }}</span>
+        <button class="btn btn--ghost" :disabled="busy || !dirty" @click="reset">{{ t("settings.reset") }}</button>
+        <button class="btn btn--primary" :disabled="busy || !dirty" @click="save">{{ t("common.save") }}</button>
       </template>
     </SectionCard>
 
@@ -46,7 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { Notify } from "quasar";
 import { del, get, patch, upload } from "../api";
 import { loadPublicConfig, publicConfig } from "../auth";
@@ -68,10 +79,35 @@ const iconInput = ref<HTMLInputElement | null>(null);
 const iconVersion = ref(Date.now());
 const iconUrl = ref("");
 const form = reactive<Settings>({ site_name: "", allow_registration: true, captcha_enabled: false, password_min_length: 8 });
+const original = ref<Settings | null>(null);
+
+const dirty = computed(() => {
+  if (!original.value) return false;
+  return (
+    form.site_name !== original.value.site_name ||
+    form.allow_registration !== original.value.allow_registration ||
+    form.captcha_enabled !== original.value.captcha_enabled ||
+    Number(form.password_min_length) !== Number(original.value.password_min_length)
+  );
+});
+
+const captchaModeLabel = computed(() =>
+  publicConfig.captcha_mode === "recaptcha"
+    ? t("settings.captchaModeRecaptcha")
+    : publicConfig.captcha_mode === "builtin"
+      ? t("settings.captchaModeBuiltin")
+      : t("settings.captchaModeOff"),
+);
+
+function reset() {
+  if (original.value) Object.assign(form, original.value);
+}
 
 async function load() {
   try {
-    Object.assign(form, await get<Settings>("/v2/admin/settings"));
+    const payload = await get<Settings>("/v2/admin/settings");
+    Object.assign(form, payload);
+    original.value = { ...payload };
     await loadPublicConfig();
     iconUrl.value = publicConfig.site_icon;
     loaded.value = true;
@@ -84,6 +120,7 @@ async function save() {
   busy.value = true;
   try {
     await patch("/v2/admin/settings", { ...form });
+    original.value = { ...form };
     await loadPublicConfig();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {
