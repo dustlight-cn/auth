@@ -8,6 +8,7 @@ kind: CronJob
 metadata: {name: auth-sweep, namespace: dustlight}
 spec:
   schedule: "37 5 * * *"
+  timeZone: Asia/Shanghai
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 5

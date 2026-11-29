@@ -1123,3 +1123,20 @@ WARN dev code exposure is enabled on this instance; keep AUTH_S3_PREFIX separate
 ```
 
 生产实例不会出现这条告警，可作为"测试实例是否误用生产前缀"的检查点。
+## 六十一、定时任务改用本地时区（第五十八轮）
+
+之前所有 CronJob 的时间按 **UTC** 解释，例如 `23 2 * * *` 实际是北京时间 **10:23**，与文档里写的"每日 02:23"不符，备份也落在上午而不是夜里。
+
+修复：所有 CronJob 显式设置 `timeZone: Asia/Shanghai`（集群 1.34 支持该字段），仓库清单同步更新。
+
+| 任务 | 计划（现在为北京时间） |
+| --- | --- |
+| `auth-backup` | 每日 02:23 |
+| `auth-cert-renew` | 每月 1 日 03:17 |
+| `auth-restore-drill` | 每月 3 日 04:13 |
+| `auth-housekeeping` | 每周日 04:47 |
+| `auth-media-check` | 每日 05:23 |
+| `auth-sweep` | 每日 05:37 |
+| `auth-cert-check` | 每日 06:41 |
+
+验证：`kubectl get cronjob -o custom-columns=NAME:.metadata.name,SCHEDULE:.spec.schedule,TZ:.spec.timeZone` 七个任务全部显示 `Asia/Shanghai`。

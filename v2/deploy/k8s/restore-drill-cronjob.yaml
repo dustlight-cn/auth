@@ -8,6 +8,7 @@ kind: CronJob
 metadata: {name: auth-restore-drill, namespace: dustlight}
 spec:
   schedule: "13 4 3 * *"
+  timeZone: Asia/Shanghai
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

@@ -9,6 +9,7 @@ kind: CronJob
 metadata: {name: auth-backup, namespace: dustlight}
 spec:
   schedule: "23 2 * * *"
+  timeZone: Asia/Shanghai
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

@@ -5,6 +5,7 @@ kind: CronJob
 metadata: {name: auth-media-check, namespace: dustlight}
 spec:
   schedule: "23 5 * * 1"
+  timeZone: Asia/Shanghai
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

@@ -7,6 +7,7 @@ kind: CronJob
 metadata: {name: auth-housekeeping, namespace: dustlight}
 spec:
   schedule: "47 4 * * 0"
+  timeZone: Asia/Shanghai
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
