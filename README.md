@@ -1,169 +1,177 @@
-<img width="100%" alt="auth-logo" src="https://raw.githubusercontent.com/dustlight-cn/auth/master/docs/img/auth.png"/>
+<p align="center">
+  <img width="480" alt="Dustlight Auth" src="https://raw.githubusercontent.com/dustlight-cn/auth/master/docs/img/auth.png"/>
+</p>
 
-# Auth
+<h1 align="center">Dustlight Auth</h1>
 
-> **v2 rewrite (Rust + PostgreSQL)** lives in [`v2/`](v2): a group-centric identity service with a
-> Google-style console. Production runs at <https://auth.dustlight.cn>.
->
-> - Server: `v2/server` (axum, sqlx, Redis, S3, OIDC/OAuth 2.1)
-> - Console: `v2/web` (Vue 3 + Vite + Quasar, design system with a style gate)
-> - Deploy: `v2/deploy/helm/auth` (PostgreSQL + Redis bundled, probes, HPA, PDB)
-> - Docs: [parity](docs/V2-PARITY-FULL.md) | [cutover](docs/CUTOVER-V2.md) |
->   [v1 decommission](docs/V1-DECOMMISSION.md) | [client guide](docs/CLIENT-INTEGRATION-V2.md) |
->   [CI setup](docs/CI-SETUP.md) | [OIDC conformance](docs/OIDC-CONFORMANCE.md) |
->   [UI system](docs/V2-UI-SYSTEM.md) | [errors](docs/V2-ERRORS.md)
-> - Conformance: `bash v2/server/tests/sweep.sh` (146 assertions)
+<p align="center">
+  Rust + PostgreSQL 的身份与授权服务：OAuth 2.1 / OpenID Connect Provider、用户与组织、应用管理，
+  外加一个可静态部署的控制台。
+</p>
 
-[![Docker Build Status](https://img.shields.io/github/workflow/status/dustlight-cn/auth/Docker%20Image%20CI)](https://github.com/dustlight-cn/auth/actions/)
-[![License](https://img.shields.io/github/license/dustlight-cn/auth)](LICENSE)
-[![GitHub release (latest by date including pre-releases)](https://img.shields.io/github/v/release/dustlight-cn/auth?include_prereleases)](https://github.com/dustlight-cn/auth/releases)
-[![Docker Image Version (latest semver)](https://img.shields.io/docker/v/dustlightcn/auth-service?label=image%20version&logo=docker)](https://hub.docker.com/repository/docker/dustlightcn/auth-service)
+<p align="center">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/dustlight-cn/auth"/></a>
+  <a href="https://github.com/dustlight-cn/auth/releases"><img alt="Release" src="https://img.shields.io/github/v/release/dustlight-cn/auth?include_prereleases"/></a>
+</p>
 
-[简介](#简介)
-|
-[快速开始](#快速开始)
-|
-[文档](docs)
-|
-[部署](docs/deploy)
-|
-[构建](docs/Build.md)
-|
-[鸣谢](#鸣谢)
+> **当前版本是 v2（Rust + PostgreSQL）**：`v2/server` 是 API，`v2/web` 是控制台。
+> v1（Java + MySQL）保留在 `auth-service/`、`auth-ui/` 等目录，仅作历史参考，新部署请直接用 v2。
 
-## 简介
+## 功能
 
-**Auth** 是一个前后端分离的 OAuth2.0 授权中心与用户中心，适用于 **微服务鉴权**、**单点登录**、**企业开放平台** 等场景。
+- **OAuth 2.1 / OIDC Provider**：授权码 + PKCE（public client 强制 S256）、`client_credentials`、
+  refresh token 轮换（带 60 秒重放宽限）、`form_post` 响应模式、`at_hash` / `c_hash` / `sid`、
+  discovery、JWKS、userinfo、revoke、introspect、RP-initiated logout
+- **用户与组织**：个人账号 + 组织（owner / member）、头像与组织 logo（S3 / COS / MinIO）、平台管理员
+- **应用管理**：OAuth client 的密钥轮换、公开/机密客户端、回调地址与 scope、应用 logo、
+  在「个人」和「自己拥有的组织」之间迁移、授权记录查看与撤销
+- **账号安全**：密码 + 内置图形验证码（可切 Google reCAPTCHA）、邮箱/手机验证、
+  通过 SMTP 或腾讯云短信找回密码、会话列表与远程登出
+- **控制台**：Vue 3 + Vite + Quasar，中英双语，响应式；既能以容器部署，也能打包成静态站点放到 CDN
+- **运维**：PostgreSQL + Redis、Helm chart（探针 / PDB / HPA）、`/healthz` 与 `/readyz`、
+  审计日志、可选的 S3 对象存储
 
-**[👀 在线展示](#在线展示)**
-|
-**[🕵️‍♀️ 图片展示](#图片展示)**
+## 架构
 
-### 功能包括
-* 用户管理
-* 应用管理
-* 角色与权限管理
-* OAuth2 授权模式与授权作用域管理 （GrantType & Scope）
-* 应用授权与鉴权
-
-### 特点
-* 无状态的 **Restful** 服务
-* 简洁、自适应、双语言的前端页面
-* 快速部署微服务
-
-### 支持的授权模式
-
-* [X] 授权码模式 *authorization_code* （支持 OAuth 2.1 PKCE）
-* [X] 客户端凭据模式 *client_credentials*
-* [X] 隐式授权模式 *implicit*
-* [X] 令牌刷新 *refresh_token*
-* [ ] 密码模式 *password* （出于安全考虑默认不启用，如需启用可以自行创建。）
-
-### OAuth 2.1 和 OpenID Connect
-
-* [X] PKCE (Proof Key for Code Exchange) 支持
-* [X] OpenID Connect Discovery (`.well-known/openid-configuration`)
-* [X] UserInfo 端点 (`/userinfo`)
-* [X] ID Token 支持（JWT 中包含 OIDC 标准声明）
-* [X] 标准 OIDC 作用域（`openid`, `profile`, `email`, `phone`）
-
-详细文档请参考：
-* [OAuth 2.1 和 OpenID Connect 中文文档](docs/OAuth2.1-OIDC.md)
-* [OAuth 2.1 and OpenID Connect English Documentation](docs/OAuth2.1-OIDC-EN.md)
-
-## 快速开始
-### HELM 部署
-[HELM 部署文档](https://dustlight-cn.github.io/auth-helm)
-
-
-### Kubernetes 一键部署服务
-
-> 使用 ```kubectl``` 一键部署服务，集群中需要至少三个持久卷（```PersistentVolume```）用于 MySQL 数据库 与 Redis 以及上传文件的持久化。
-
-```bash
-kubectl apply -f https://raw.githubusercontent.com/dustlight-cn/auth/master/docs/deploy/k8s/deploy.yaml
+```text
+                       ┌──────────────────────────────┐
+   浏览器 ────────────▶│ 控制台（静态：CDN / S3 / COS）│
+                       └──────────────┬───────────────┘
+                                      │  /v2  /oauth  /userinfo …
+                       ┌──────────────▼───────────────┐
+   OIDC / OAuth 客户端 ─▶│ API（axum，Rust）            │
+                       └───┬──────────┬───────────┬───┘
+                           │          │           │
+                     PostgreSQL     Redis       S3 / COS
+                     （主数据）   （令牌/会话）  （头像/logo）
 ```
 
-其他部署方式请参考：[部署文档](docs/deploy)
+控制台只是静态文件，真正的 API 只有一个域名；这样控制台可以走 CDN，API 单独扩容。
 
-构建、配置请参考 [文档](docs)。
+## 快速开始（Kubernetes + Helm）
 
-## 展示
-### 在线展示
-[前往查看](https://accounts.dustlight.cn)
+前置：Kubernetes ≥ 1.25、Helm ≥ 3.12、一个 Ingress Controller。
 
-若您不想注册账号或者像想体验更高权限的功能，可以使用 [测试账号](#测试账号) 。
+```bash
+# JWT 签名密钥（RS256）
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-signing.pem
+openssl rsa -in jwt-signing.pem -pubout -out jwt-verifier.pem
 
-#### 测试账号
-> 1. 出于功能展示的目的，测试账号拥有查看所有用户信息的权限。如果您打算进行注册账号，您的电子邮箱地址可能会被其他人看到。
-> 2. 若以下测试账号均不可用，请 [创建 Issue](https://github.com/dustlight-cn/auth/issues/new) 联系我。
+helm install auth ./v2/deploy/helm/auth -n auth --create-namespace \
+  --set server.publicURL=https://auth.example.com \
+  --set ingress.enabled=true --set ingress.host=auth.example.com \
+  --set ingress.tls.enabled=true --set ingress.tls.secretName=auth-tls \
+  --set-file server.jwt.signingKey=jwt-signing.pem \
+  --set-file server.jwt.verifierKey=jwt-verifier.pem \
+  --set server.storage.s3.existingSecret=cos-credentials
 
-您可以使用下列的测试账号登录，它们拥有测试权限以及开发者权限。
+helm test auth -n auth
+```
 
-| 用户名 | 密码 |
+- chart 默认自带 PostgreSQL 17 与 Redis 7（PVC 持久化，密码自动生成并在升级时保留），生产也可以
+  用 `postgres.enabled=false` / `redis.enabled=false` 接外部实例
+- 控制台默认随 chart 以容器部署；如果要用 CDN，见下一节
+- 升级：`helm upgrade auth ./v2/deploy/helm/auth -n auth -f my-values.yaml`
+- 完整参数见 [`v2/deploy/helm/auth/README.md`](v2/deploy/helm/auth/README.md)
+
+### 控制台放到 CDN / 对象存储
+
+```bash
+# 1. chart 里关掉控制台容器，并告诉 API 控制台地址
+#    web.enabled=false
+#    ingress.serveWeb=false
+#    server.consoleUrl=https://accounts.example.com
+
+# 2. 构建并上传静态文件（SigV4，支持 COS / OSS / S3 / MinIO）
+cd v2/web && npm ci && npm run build
+cd .. && AUTH_S3_ACCESS_KEY=... AUTH_S3_SECRET_KEY=... \
+  python3 tools/upload_console.py web/dist '' https://auth.example.com
+```
+
+细节（缓存头、`config.js`、history/hash 路由、CDN 刷新）见
+[`docs/STATIC-CONSOLE.md`](docs/STATIC-CONSOLE.md)。
+
+## 本地开发
+
+```bash
+# 依赖
+docker run -d --name auth-pg -p 5432:5432 \
+  -e POSTGRES_USER=auth -e POSTGRES_PASSWORD=auth -e POSTGRES_DB=auth_v2 postgres:17-alpine
+docker run -d --name auth-redis -p 6379:6379 redis:7-alpine
+
+# API（Rust 1.85+，启动时自动跑 migrations）
+cd v2/server
+DATABASE_URL=postgres://auth:auth@127.0.0.1:5432/auth_v2 \
+REDIS_URL=redis://127.0.0.1:6379/1 \
+cargo run
+
+# 控制台（Vite 代理 /v2 /oauth /userinfo /jwks /.well-known 到后端）
+cd v2/web
+npm ci
+BACKEND_URL=http://127.0.0.1:8080 npm run dev
+```
+
+默认监听 `0.0.0.0:8080`，配置项与全部环境变量见 [`v2/server/config.yaml`](v2/server/config.yaml)。
+生产前请替换 `jwt.signing_key`（空值会使用内置开发密钥并在启动时告警）。
+
+## 测试
+
+```bash
+# API 回归（13 个套件，251 项）：默认指向集群内测试实例，也可以传 base URL
+bash v2/server/tests/sweep.sh
+bash v2/server/tests/smoke.py http://127.0.0.1:8080
+
+# Rust 单元测试 / lint / 格式
+cd v2/server && cargo test && cargo clippy -- -D warnings && cargo fmt --check
+
+# 控制台门禁（禁止 inline style）
+cd v2/web && npm run lint:styles
+```
+
+## OIDC 接入
+
+发现文档：`https://auth.example.com/.well-known/openid-configuration`
+
+| 端点 | 路径 |
 | --- | --- |
-| test_user | 123456 |
-| aaaaaa | 123456 |
-| bbbbbb | 123456 |
+| 授权 | `GET/POST /oauth/authorize` |
+| 令牌 | `POST /oauth/token` |
+| 用户信息 | `GET/POST /userinfo` |
+| JWKS | `GET /jwks` |
+| 撤销 / 内省 | `POST /oauth/revoke`、`POST /oauth/introspect` |
+| 登出 | `GET /oauth/logout` |
 
-#### OAuth2 授权页面与端点
+- public client 必须使用 PKCE（S256）；confidential client 支持 `client_secret_basic` 与 `client_secret_post`
+- `id_token` 与 `userinfo` 的 `sub` 都是用户名，`email` / `email_verified` 需要 `email` scope
+- 接入示例与常见坑：[`docs/CLIENT-INTEGRATION-V2.md`](docs/CLIENT-INTEGRATION-V2.md)
+- 一致性测试覆盖（PKCE、nonce、`at_hash`、`form_post`、重放等）：[`docs/OIDC-CONFORMANCE.md`](docs/OIDC-CONFORMANCE.md)
 
-| 功能（前端） | URL | 示例 |
-| --- | --- | --- |
-| 授权 | [/authorize](https://accounts.dustlight.cn/authorize) | [隐式授权示例 *(implicit)*](https://live.dustlight.cn/login?redirect_uri=%2Fhome) |
+## 目录
 
-| 功能（后端） | URL | 方法 |
-| --- | --- | --- |
-| 颁发 OAuth 令牌 | [/v1/oauth/token](https://api.dustlight.cn/v1/oauth/token) | ```POST``` |
-| 销毁令牌 | [/v1/token](https://api.dustlight.cn/v1/token) | ```DELETE``` |
-| 检查令牌有效性 | [/v1/token/validity](https://api.dustlight.cn/v1/token/validity) | ```GET``` / ```POST``` |
-| 颁发签名 JWT | [/v1/jws](https://api.dustlight.cn/v1/jws) | ```POST``` |
-| 转换 JWT | [/v1/jws](https://api.dustlight.cn/v1/jws) | ```GET``` |
-| 获取 JWT 公钥 （JWK） | [/v1/jwk](https://api.dustlight.cn/v1/jwk) | ```GET``` |
+```text
+v2/
+  server/            Rust API（axum + sqlx）
+    migrations/      SQL migrations
+    tests/           回归套件（Python，直连 HTTP）
+    config.yaml      默认配置
+  web/               Vue 3 控制台
+  deploy/helm/auth   Helm chart（PostgreSQL + Redis + 探针 + HPA）
+  tools/             控制台上传、健康检查等脚本
+docs/                设计、部署、验证、迁移文档
+auth-service/        v1 服务端（Java，历史参考）
+auth-ui/             v1 前端（Quasar，历史参考）
+```
 
-#### 接口浏览
+## 文档
 
-| Open API | URL |
-| --- | --- |
-| JSON | [https://api.dustlight.cn/v1/api-doc](https://api.dustlight.cn/v1/api-doc) | 
-| YAML | [https://api.dustlight.cn/v1/api-doc.yaml](https://api.dustlight.cn/v1/api-doc.yaml) | 
-| Swagger UI | [https://api.dustlight.cn/v1/swagger-ui](https://api.dustlight.cn/v1/swagger-ui) |
+- [产品与设计](docs/PRODUCT-DESIGN.md)
+- [v1 → v2 功能对照](docs/V2-PARITY-FULL.md) ｜ [验证记录](docs/VERIFICATION.md)
+- [静态控制台与 CDN](docs/STATIC-CONSOLE.md) ｜ [Helm chart](v2/deploy/helm/auth/README.md)
+- [客户端接入](docs/CLIENT-INTEGRATION-V2.md) ｜ [OIDC 一致性](docs/OIDC-CONFORMANCE.md)
+- [切流与回滚](docs/CUTOVER-V2.md) ｜ [v1 下线清单](docs/V1-DECOMMISSION.md)
+- [运行手册](docs/RUNBOOK.md) ｜ [安全评审](docs/SECURITY-REVIEW.md)
+- [文档索引](docs/README.md)
 
-### 图片展示
-#### 应用授权
-<img width="350" alt="authorize" src="docs/img/authorize.jpeg?raw=true"/>
+## License
 
-#### 用户详情
-<img width="350" alt="user_details" src="docs/img/user_details.jpeg?raw=true"/>
-
-#### 应用详情
-<img width="350" alt="client_details" src="docs/img/client_details.jpeg?raw=true"/>
-
-#### 系统设置
-<img width="350" alt="settings" src="docs/img/settings.jpeg?raw=true"/>
-
-## 实现细节
-### 后端
-
-* 通过重写 **Spring Security OAuth2** 中的 Endpoint 实现前后端分离架构，使用 **Redis** 存储 Token、授权码、验证码等。
-* 基于 **MySQL** & **MyBatis** 实现包括用户管理、应用管理、权限与角色管理等业务。
-* 文件储存通过第三方服务实现（同时兼容本地储存），登录注册等接口通过谷歌 reCAPTCHA 人机识别进行验证。
-* 使用 **Spring Doc** & **Swagger-UI** 生成 **OpenAPI** 文档和 API 调试页面。
-
-
-### 前端
-
-* 基于 **Vue** & **Quasar** 框架。
-* 使用 **OpenAPI Generator** 生成 Typescript Axios SDK。
-
-## 鸣谢
-
-[![JetBrains](docs/img/jetbrains.svg?raw=true)](https://www.jetbrains.com/?from=Auth)
-
-## Rust 重写（进行中）
-
-`rust/` 目录是后端（原 `auth-service` + `auth-core`）的 Rust + PostgreSQL 重写，第一版目标是与现有
-Java 实现**行为等价**，前端 `auth-ui` 与已接入的第三方无需改动：
-
-- 兼容性与迁移说明：[docs/rust-rewrite/README.md](docs/rust-rewrite/README.md)
-- 产品设计优化建议（不属于第一版范围）：[docs/PRODUCT-DESIGN.md](docs/PRODUCT-DESIGN.md)
+[Apache-2.0](LICENSE)

@@ -1,0 +1,35 @@
+# Changelog
+
+## 2.0.0 - 2026-11-30
+
+v2 是用 Rust + PostgreSQL 重写的完整实现，v1 的 Java 服务与 MySQL 不再需要。
+
+### 新增
+
+- **OAuth 2.1 / OIDC Provider**：授权码 + PKCE（public client 强制 S256）、`client_credentials`、
+  refresh token 轮换与 60 秒并发重放宽限、`form_post`、`at_hash` / `c_hash` / `sid`、
+  RP-initiated logout、discovery、JWKS、userinfo、revoke、introspect
+- **组织**：个人空间 + 组织（owner / member），组织 logo、成员管理；应用可以在个人与组织之间迁移
+- **控制台**：Vue 3 + Vite + Quasar，中英双语、响应式，可容器部署或打包成静态站点走 CDN
+- **运维**：Helm chart（PostgreSQL 17 + Redis 7、探针、PDB、HPA、`helm test`）、
+  `/healthz` 与 `/readyz`、审计日志、S3 / COS 对象存储、SMTP 与腾讯云短信
+- **测试**：13 个回归套件共 251 项，覆盖 OAuth/OIDC 一致性、会话、权限、上传、设置、错误处理
+
+### 破坏性变更（相对 1.x）
+
+- 数据库从 MySQL 换成 **PostgreSQL**，首次启动自动执行 migrations
+- API 前缀从 `/v1` 改为 **`/v2`**；OIDC 端点为 `/oauth/*`、`/userinfo`、`/jwks`、
+  `/.well-known/openid-configuration`
+- 访问令牌为 Redis 中的不透明字符串；`id_token` 为 RS256 JWT
+- `id_token` 与 `userinfo` 的 `sub` 都是**用户名**（v1 的 `id_token.sub` 是数字 uid）
+- public client 必须使用 PKCE（S256）
+- 配置改为 `config.yaml` + 环境变量（见 `v2/server/config.yaml`）
+- 控制台是独立静态应用，通过 `server.consoleUrl` 与 API 关联
+
+### 兼容
+
+- 为 v1 客户端保留了 `POST /v1/oauth/token`、`GET|POST /v1/userinfo`、`GET /v1/jwk` 三个别名
+
+## 1.1.1-alpha-1 及更早
+
+见 git 历史与 GitHub Releases。

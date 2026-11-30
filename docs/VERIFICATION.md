@@ -8,8 +8,9 @@
 | --- | --- | --- |
 | smoke | 42 | 全绿 |
 | admin_files | 28 | 全绿 |
-| settings | 16 | 全绿 |
+| settings | 37 | 全绿 |
 | password_reset | 14 | 全绿 |
+| app_transfer | 12 | 全绿 |
 | oidc_conformance | 37 | 全绿 |
 | phone | 8 | 全绿 |
 | security | 6 | 全绿 |

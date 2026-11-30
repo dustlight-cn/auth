@@ -1,12 +1,24 @@
 Dustlight Auth {{ .Chart.AppVersion }} installed.
 
-Console:  http://{{ .Values.ingress.host }}{{ if not .Values.ingress.enabled }} (ingress disabled, port-forward the web service){{ end }}
-API:      http://{{ include "auth.fullname" . }}-server:{{ .Values.server.service.port }}
-Postgres: {{ include "auth.fullname" . }}-postgres:5432/{{ .Values.postgres.auth.database }}
-Redis:    {{ include "auth.fullname" . }}-redis:6379
+API:
+  {{- if .Values.ingress.enabled }}
+  https://{{ .Values.ingress.host }}
+  {{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "auth.fullname" . }} 8080:8080
+  {{- end }}
 
-{{- if .Values.autoscaling.enabled }}
-Autoscaling: {{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }} replicas (CPU {{ .Values.autoscaling.targetCPUUtilizationPercentage }}%)
+{{- if .Values.web.enabled }}
+Console: served by this chart at {{ if .Values.ingress.enabled }}https://{{ .Values.ingress.host }}{{ else }}the web Service{{ end }}
+{{- else if .Values.server.consoleUrl }}
+Console: {{ .Values.server.consoleUrl }}
 {{- end }}
 
-Run the smoke test:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+Check it:
+  curl -s {{ if .Values.ingress.enabled }}https://{{ .Values.ingress.host }}{{ else }}http://localhost:8080{{ end }}/readyz
+  curl -s {{ if .Values.ingress.enabled }}https://{{ .Values.ingress.host }}{{ else }}http://localhost:8080{{ end }}/.well-known/openid-configuration
+
+Run the built-in connectivity test:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Migrations run automatically on the first start. Read the values with:
+  helm get values {{ .Release.Name }} -n {{ .Release.Namespace }}

@@ -1,6 +1,6 @@
 # 当前状态（一页版）
 
-> 更新时间：2026-11-29 15:20（UTC+8）。细节见 `V2-PARITY-FULL.md`（59 节）、`VERIFICATION.md`、`RUNBOOK.md`、`SECURITY-REVIEW.md`。
+> 更新时间：2026-11-30 18:00（UTC+8）。细节见 `V2-PARITY-FULL.md`（75 节）、`VERIFICATION.md`、`RUNBOOK.md`、`SECURITY-REVIEW.md`。
 
 - 生产已切换：accounts.dustlight.cn 静态控制台（CDN+COS）、api.dustlight.cn 与 auth.dustlight.cn 均为 v2 API
 
@@ -8,16 +8,16 @@
 
 | 项 | 值 |
 | --- | --- |
-| 地址 | <https://auth.dustlight.cn>（ingress → traefik → 控制台 → API） |
+| 地址 | API：<https://api.dustlight.cn>；控制台：<https://accounts.dustlight.cn>（CDN + COS） |
 | 命名空间 | `dustlight`，Helm release `auth-v2` |
-| 副本 | server 2 / web 2 / postgres 1 / redis 1（HPA 2–6，仅 node-3） |
+| 副本 | server 2 / postgres 1 / redis 1（控制台静态部署；HPA 2–6） |
 | 测试实例 | `auth-v2-test`、`auth-v2-captcha`（库 `auth_test`，集群内） |
 | 证书 | Let's Encrypt，CN `auth.dustlight.cn`，到期 2027-02-26 |
 
 ## 2. 现在是什么状态
 
 - `GET /readyz` → `{"status":"ready"}`（检查数据库与 Redis）
-- 功能回归 **211 项全绿**（12 个套件，集群内 CronJob 实跑）
+- 功能回归 **251 项全绿**（13 个套件，集群内 CronJob 实跑）
 - 控制台页面冒烟：0 控制台异常、0 失败请求、桌面与 320/360/390 宽度均无横向溢出
 - 数据：55 用户 / 109 组织 / 110 应用 / 152 成员，与 v1 字段级对齐（含 root 的密码与头像）
 - 验证码：`captcha_mode=builtin`、`captcha_enabled=true`，登录/注册实测通过（一次性校验）
