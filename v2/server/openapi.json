@@ -478,6 +478,45 @@
                     "minimum": 6,
                     "maximum": 72,
                     "description": "新密码最小长度"
+                  },
+                  "mail_mode": {
+                    "type": "string",
+                    "enum": [
+                      "log",
+                      "smtp"
+                    ],
+                    "description": "邮件发送模式"
+                  },
+                  "mail_from": {
+                    "type": "string",
+                    "description": "发件人，例如 Dustlight <noreply@example.com>"
+                  },
+                  "smtp_host": {
+                    "type": "string",
+                    "description": "SMTP 主机"
+                  },
+                  "smtp_port": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "SMTP 端口"
+                  },
+                  "smtp_security": {
+                    "type": "string",
+                    "enum": [
+                      "tls",
+                      "starttls",
+                      "none"
+                    ],
+                    "description": "465 使用 tls，587 使用 starttls"
+                  },
+                  "smtp_username": {
+                    "type": "string",
+                    "description": "SMTP 账号"
+                  },
+                  "smtp_password": {
+                    "type": "string",
+                    "description": "SMTP 密码或授权码；传空字符串清除"
                   }
                 }
               }
@@ -2540,6 +2579,49 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/v2/admin/mail/test": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "用当前 SMTP 配置发送测试邮件",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "to"
+                ],
+                "properties": {
+                  "to": {
+                    "type": "string",
+                    "description": "收件地址"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已提交给 SMTP"
+          },
+          "400": {
+            "description": "地址不合法"
+          },
+          "403": {
+            "description": "需要平台管理员"
+          }
+        }
       }
     }
   },

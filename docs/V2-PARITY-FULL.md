@@ -1160,3 +1160,33 @@ WARN dev code exposure is enabled on this instance; keep AUTH_S3_PREFIX separate
 邮箱验证码（`POST /v2/auth/email/code`）与邮箱找回密码（`POST /v2/auth/password/email/code`）逻辑完整，验证码 10 分钟有效、单次使用、错误次数受限；但生产 `AUTH_MAIL_MODE=log`，验证码只写进服务端日志，用户收不到邮件。配置 SMTP 后即可真正投递。
 
 回归：12 套件 228 项全绿（settings 从 16 项增加到 26 项）。
+## 六十三、邮件真正接通：SMTP 改为控制台可配（第六十四轮）
+
+v1 的 SMTP 凭据一直躺在 ConfigMap `auth-service-config-auth-service` 里（明文）：
+
+```yaml
+smtp:
+  host: "smtp.exmail.qq.com"
+  user: "noreply@dustlight.cn"
+  pass: "…"
+```
+
+v2 现在把这套配置做成「数据库设置优先、环境变量兜底」：
+
+- 平台设置新增「邮件发信」：模式（仅写日志 / SMTP）、发件人、主机、端口、加密方式（465 TLS / 587 STARTTLS / none）、账号、密码
+- 密码只写不读，界面只显示「已配置」
+- 新增 `POST /v2/admin/mail/test`，用当前配置发一封测试邮件
+- 校验：选 SMTP 但缺发件人或主机时直接 400
+
+生产已按 v1 凭据配置并验证：
+
+```
+PATCH /v2/admin/settings  -> 200
+GET   /v2/auth/config     -> mail_mode=smtp
+POST  /v2/admin/mail/test -> 200 {"sent": true}
+POST  /v2/auth/password/forgot -> 200 {"sent": true}
+```
+
+注意：v1 依赖 Spring 默认端口 25（明文），v2 改用 465 隐式 TLS，连接与投递均验证通过。
+
+回归：12 套件 239 项全绿（settings 26 → 37 项）。

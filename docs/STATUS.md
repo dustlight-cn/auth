@@ -22,7 +22,8 @@
 - 验证码：内置图形与 Google reCAPTCHA 可在【平台设置】切换，无需重启（私钥不下发）
 - Redis / PostgreSQL 单实例重启均能自动恢复（实测 8–10 秒，不需重启应用）
 - 滚动发布零中断（preStop + SIGQUIT，实测 150/150 成功）
-- 一分钟体检：`v2/tools/healthcheck.sh`（端点 / TLS / discovery / 鉴权）
+- - 邮件：SMTP 已按 v1 凭据接通（smtp.exmail.qq.com:465），测试与找回密码邮件均已实发
+一分钟体检：`v2/tools/healthcheck.sh`（端点 / TLS / discovery / 鉴权）
 - 单元测试 13 项、`clippy` 零告警、`cargo fmt`、前端样式门禁通过
 
 ## 3. 定时任务（失败即告警）

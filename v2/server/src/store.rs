@@ -1,6 +1,5 @@
 //! Redis storage: access/refresh tokens, authorization codes and pending authorizations.
 
-use redis::aio::ConnectionManager;
 use redis::AsyncCommands;
 
 use crate::error::Result;

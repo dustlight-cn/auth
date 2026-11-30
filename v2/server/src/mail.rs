@@ -15,12 +15,29 @@ impl Mailer {
     }
 
     pub fn log_mode(&self) -> bool {
-        self.config.mode != "smtp" || self.config.smtp_host.trim().is_empty()
+        log_mode(&self.config)
     }
 
     /// Send a plain text message; returns an error only when SMTP delivery fails.
     pub async fn send(&self, to: &str, subject: &str, body: &str) -> Result<()> {
-        if self.log_mode() {
+        send_with(&self.config, to, subject, body).await
+    }
+}
+
+pub fn log_mode(config: &MailConfig) -> bool {
+    config.mode != "smtp" || config.smtp_host.trim().is_empty()
+}
+
+/// Send with an explicit configuration (administrators can override it at runtime).
+pub async fn send_with(
+    config: &MailConfig,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<()> {
+    {
+        let config = config;
+        if log_mode(config) {
             tracing::info!(to, subject, body, "mail (log mode)");
             return Ok(());
         }
@@ -28,8 +45,7 @@ impl Mailer {
         use lettre::transport::smtp::authentication::Credentials;
         use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
-        let from = self
-            .config
+        let from = config
             .from
             .parse()
             .map_err(|e| ApiError::internal(format!("invalid mail.from: {e}")))?;
@@ -43,21 +59,21 @@ impl Mailer {
             .body(body.to_string())
             .map_err(|e| ApiError::internal(format!("cannot build message: {e}")))?;
 
-        let mut builder = match self.config.smtp_security.as_str() {
-            "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.config.smtp_host)
+        let mut builder = match config.smtp_security.as_str() {
+            "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&config.smtp_host)
                 .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
             "none" => {
-                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&self.config.smtp_host)
+                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.smtp_host)
             }
-            _ => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.config.smtp_host)
+            _ => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&config.smtp_host)
                 .map_err(|e| ApiError::internal(format!("smtp: {e}")))?,
         }
-        .port(self.config.smtp_port);
+        .port(config.smtp_port);
 
-        if !self.config.smtp_username.is_empty() {
+        if !config.smtp_username.is_empty() {
             builder = builder.credentials(Credentials::new(
-                self.config.smtp_username.clone(),
-                self.config.smtp_password.clone(),
+                config.smtp_username.clone(),
+                config.smtp_password.clone(),
             ));
         }
         builder
@@ -67,4 +83,15 @@ impl Mailer {
             .map_err(|e| ApiError::internal(format!("cannot send mail: {e}")))?;
         Ok(())
     }
+}
+
+/// Send using the settings actually in effect (administrators may override SMTP at runtime).
+pub async fn send_for(
+    state: &crate::state::SharedState,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<()> {
+    let settings = crate::settings::Settings::load(&state.db, &state.cfg).await;
+    send_with(&settings.effective_mail(&state.cfg), to, subject, body).await
 }

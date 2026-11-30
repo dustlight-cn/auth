@@ -18,7 +18,7 @@
 | tokens | 9 | 全绿 |
 | errors | 7 | 全绿 |
 | captcha | 12 | 全绿 |
-| **合计** | **228** | **全绿** |
+| **合计** | **239** | **全绿** |
 
 另有 Rust 单元测试 13 项，`cargo clippy` 零告警。
 
@@ -66,7 +66,7 @@ CONFIDENTIAL JOURNEY: pass=11 fail=0
 | 恢复 | 手动触发 `auth-restore-drill` | 还原 55 用户 / 110 应用 / 109 组织 |
 | 证书 | 严格 TLS + 检查/续期任务 | CN 正确、89 天后到期、续期幂等 |
 | 媒体完整性 | 手动触发 `auth-media-check` | 19 个对象 0 缺失 |
-| 回归 | 每日 `auth-sweep` | 228 项全绿 |
+| 回归 | 每日 `auth-sweep` | 239 项全绿 |
 
 ## 五、安全
 

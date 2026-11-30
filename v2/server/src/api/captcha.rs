@@ -126,7 +126,7 @@ pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
         "allow_registration": settings.allow_registration,
         "password_min_length": settings.password_min_length,
         "password_pattern": state.cfg.rules.password,
-        "mail_mode": if state.cfg.mail.mode == "smtp" && !state.cfg.mail.smtp_host.trim().is_empty() { "smtp" } else { "log" },
+        "mail_mode": if crate::mail::log_mode(&settings.effective_mail(&state.cfg)) { "log" } else { "smtp" },
     }))
 }
 

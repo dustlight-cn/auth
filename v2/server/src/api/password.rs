@@ -109,7 +109,7 @@ pub async fn forgot_password(
         "你的验证码是 {code}，{} 分钟内有效。\n\n如果这不是你本人的操作，请忽略此邮件。",
         state.cfg.codes.ttl / 60
     );
-    state.mailer.send(&email, "重置密码验证码", &body).await?;
+    crate::mail::send_for(&state, &email, "重置密码验证码", &body).await?;
     let mut value = json!({ "sent": true });
     if state.cfg.codes.dev_expose {
         value["code"] = json!(code);
@@ -209,7 +209,7 @@ pub async fn request_email_code(
         "你的邮箱验证码是 {code}，{} 分钟内有效。\n\n如果这不是你本人的操作，请忽略此邮件。",
         state.cfg.codes.ttl / 60
     );
-    state.mailer.send(&email, "邮箱验证码", &body).await?;
+    crate::mail::send_for(&state, &email, "邮箱验证码", &body).await?;
     let mut value = json!({ "sent": true });
     if state.cfg.codes.dev_expose {
         value["code"] = json!(code);

@@ -28,6 +28,25 @@ pub struct Settings {
     /// Read-only convenience flag so the console can say "secret configured".
     #[serde(default)]
     pub recaptcha_secret_set: bool,
+    /// `log` or `smtp`; `None` falls back to the deployment configuration.
+    #[serde(default)]
+    pub mail_mode: Option<String>,
+    #[serde(default)]
+    pub mail_from: Option<String>,
+    #[serde(default)]
+    pub smtp_host: Option<String>,
+    #[serde(default)]
+    pub smtp_port: Option<i64>,
+    /// `tls`, `starttls` or `none`.
+    #[serde(default)]
+    pub smtp_security: Option<String>,
+    #[serde(default)]
+    pub smtp_username: Option<String>,
+    /// SMTP password; write-only, never serialised.
+    #[serde(default, skip_serializing)]
+    pub smtp_password: Option<String>,
+    #[serde(default)]
+    pub smtp_password_set: bool,
     pub password_min_length: i64,
 }
 
@@ -63,6 +82,37 @@ impl Settings {
             .unwrap_or(config.captcha.secret.as_str())
     }
 
+    /// Mail configuration actually in use: stored values win over the deployment defaults.
+    pub fn effective_mail(&self, config: &Config) -> crate::config::MailConfig {
+        let mut mail = config.mail.clone();
+        if let Some(mode) = self.mail_mode.as_deref().filter(|v| !v.trim().is_empty()) {
+            mail.mode = mode.to_string();
+        }
+        if let Some(from) = self.mail_from.as_deref().filter(|v| !v.trim().is_empty()) {
+            mail.from = from.to_string();
+        }
+        if let Some(host) = self.smtp_host.as_deref().filter(|v| !v.trim().is_empty()) {
+            mail.smtp_host = host.to_string();
+        }
+        if let Some(port) = self.smtp_port.filter(|v| (1..=65535).contains(v)) {
+            mail.smtp_port = port as u16;
+        }
+        if let Some(security) = self
+            .smtp_security
+            .as_deref()
+            .filter(|v| !v.trim().is_empty())
+        {
+            mail.smtp_security = security.to_string();
+        }
+        if let Some(user) = self.smtp_username.as_deref().filter(|v| !v.trim().is_empty()) {
+            mail.smtp_username = user.to_string();
+        }
+        if let Some(password) = self.smtp_password.as_deref().filter(|v| !v.trim().is_empty()) {
+            mail.smtp_password = password.to_string();
+        }
+        mail
+    }
+
     pub fn from_config(config: &Config) -> Self {
         Self {
             site_name: "Dustlight Auth".to_string(),
@@ -73,6 +123,14 @@ impl Settings {
             recaptcha_site_key: None,
             recaptcha_secret: None,
             recaptcha_secret_set: false,
+            mail_mode: None,
+            mail_from: None,
+            smtp_host: None,
+            smtp_port: None,
+            smtp_security: None,
+            smtp_username: None,
+            smtp_password: None,
+            smtp_password_set: false,
             password_min_length: 8,
         }
     }
@@ -117,6 +175,27 @@ impl Settings {
                 "recaptcha_secret" => {
                     settings.recaptcha_secret = value.as_str().map(|v| v.to_string());
                 }
+                "mail_mode" => {
+                    settings.mail_mode = value.as_str().map(|v| v.to_string());
+                }
+                "mail_from" => {
+                    settings.mail_from = value.as_str().map(|v| v.to_string());
+                }
+                "smtp_host" => {
+                    settings.smtp_host = value.as_str().map(|v| v.to_string());
+                }
+                "smtp_port" => {
+                    settings.smtp_port = value.as_i64();
+                }
+                "smtp_security" => {
+                    settings.smtp_security = value.as_str().map(|v| v.to_string());
+                }
+                "smtp_username" => {
+                    settings.smtp_username = value.as_str().map(|v| v.to_string());
+                }
+                "smtp_password" => {
+                    settings.smtp_password = value.as_str().map(|v| v.to_string());
+                }
                 "password_min_length" => {
                     if let Some(v) = value.as_i64() {
                         settings.password_min_length = v;
@@ -132,6 +211,10 @@ impl Settings {
         if !effective_site_key.trim().is_empty() {
             settings.recaptcha_site_key = Some(effective_site_key);
         }
+        settings.smtp_password_set = settings
+            .smtp_password
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty());
         settings.recaptcha_secret_set = settings
             .recaptcha_secret
             .as_deref()
@@ -167,6 +250,13 @@ pub const WRITABLE_KEYS: &[&str] = &[
     "captcha_mode",
     "recaptcha_site_key",
     "recaptcha_secret",
+    "mail_mode",
+    "mail_from",
+    "smtp_host",
+    "smtp_port",
+    "smtp_security",
+    "smtp_username",
+    "smtp_password",
     "password_min_length",
 ];
 

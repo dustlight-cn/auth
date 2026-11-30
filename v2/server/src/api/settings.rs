@@ -24,6 +24,16 @@ pub struct PatchSettingsRequest {
     pub recaptcha_site_key: Option<String>,
     /// Empty string clears the stored secret and falls back to the deployment value.
     pub recaptcha_secret: Option<String>,
+    /// `log` or `smtp`.
+    pub mail_mode: Option<String>,
+    pub mail_from: Option<String>,
+    pub smtp_host: Option<String>,
+    pub smtp_port: Option<i64>,
+    /// `tls`, `starttls` or `none`.
+    pub smtp_security: Option<String>,
+    pub smtp_username: Option<String>,
+    /// Empty string clears the stored password.
+    pub smtp_password: Option<String>,
     pub password_min_length: Option<i64>,
 }
 
@@ -83,6 +93,28 @@ pub async fn delete_site_icon(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// `POST /v2/admin/mail/test` -- send a test message with the current settings.
+#[derive(Debug, Deserialize)]
+pub struct TestMailRequest {
+    pub to: String,
+}
+
+pub async fn test_mail(
+    State(state): State<SharedState>,
+    principal: Principal,
+    axum::Json(req): axum::Json<TestMailRequest>,
+) -> Result<Json<Value>> {
+    principal.require_platform_admin()?;
+    let to = req.to.trim();
+    if !to.contains('@') || to.chars().count() > 200 {
+        return Err(ApiError::input_invalid("to must be an email address"));
+    }
+    let subject = "邮件发信测试";
+    let body = "如果你收到了这封邮件，说明 SMTP 已配置正确。";
+    crate::mail::send_for(&state, to, subject, body).await?;
+    Ok(Json(json!({ "sent": true })))
+}
+
 /// `GET /v2/admin/settings`
 pub async fn get_settings(
     State(state): State<SharedState>,
@@ -139,6 +171,56 @@ pub async fn patch_settings(
         }
         writes.push(("recaptcha_secret", json!(secret)));
     }
+    if let Some(mode) = req.mail_mode.as_deref() {
+        let mode = mode.trim();
+        if mode != "log" && mode != "smtp" {
+            return Err(ApiError::input_invalid("mail_mode must be log or smtp"));
+        }
+        writes.push(("mail_mode", json!(mode)));
+    }
+    if let Some(from) = req.mail_from.as_deref() {
+        let from = from.trim();
+        if !from.is_empty() && (from.chars().count() > 200 || !from.contains('@')) {
+            return Err(ApiError::input_invalid("mail_from must be an email address"));
+        }
+        writes.push(("mail_from", json!(from)));
+    }
+    if let Some(host) = req.smtp_host.as_deref() {
+        let host = host.trim();
+        if host.chars().count() > 200 {
+            return Err(ApiError::input_invalid("smtp_host is too long"));
+        }
+        writes.push(("smtp_host", json!(host)));
+    }
+    if let Some(port) = req.smtp_port {
+        if !(1..=65535).contains(&port) {
+            return Err(ApiError::input_invalid("smtp_port must be 1..65535"));
+        }
+        writes.push(("smtp_port", json!(port)));
+    }
+    if let Some(security) = req.smtp_security.as_deref() {
+        let security = security.trim();
+        if !["tls", "starttls", "none"].contains(&security) {
+            return Err(ApiError::input_invalid(
+                "smtp_security must be tls, starttls or none",
+            ));
+        }
+        writes.push(("smtp_security", json!(security)));
+    }
+    if let Some(user) = req.smtp_username.as_deref() {
+        let user = user.trim();
+        if user.chars().count() > 200 {
+            return Err(ApiError::input_invalid("smtp_username is too long"));
+        }
+        writes.push(("smtp_username", json!(user)));
+    }
+    if let Some(password) = req.smtp_password.as_deref() {
+        let password = password.trim();
+        if password.chars().count() > 200 {
+            return Err(ApiError::input_invalid("smtp_password is too long"));
+        }
+        writes.push(("smtp_password", json!(password)));
+    }
     if let Some(min) = req.password_min_length {
         if !(6..=72).contains(&min) {
             return Err(ApiError::input_invalid(
@@ -162,6 +244,14 @@ pub async fn patch_settings(
     {
         return Err(ApiError::input_invalid(
             "reCAPTCHA needs both a site key and a secret before it can be enabled",
+        ));
+    }
+    let effective_mail = updated.effective_mail(&state.cfg);
+    if effective_mail.mode == "smtp"
+        && (effective_mail.from.trim().is_empty() || effective_mail.smtp_host.trim().is_empty())
+    {
+        return Err(ApiError::input_invalid(
+            "SMTP needs a from address and a host before it can be enabled",
         ));
     }
     *state.settings.write().await = updated.clone();

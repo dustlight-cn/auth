@@ -132,6 +132,50 @@ try:
     check(config.get("captcha_mode") == "off", "captcha is off again once disabled")
     check(config.get("recaptcha_site_key") == "", "the site key is hidden while builtin is active")
 
+    print("== mail settings ==")
+    call("PATCH", "/v2/admin/settings", body={
+        "mail_mode": "log",
+        "mail_from": "",
+        "smtp_host": "",
+        "smtp_username": "",
+        "smtp_password": "",
+    }, token=token, expect=200)
+    _, snapshot = call("GET", "/v2/admin/settings", token=token, expect=200)
+    check(snapshot.get("mail_mode") == "log", "mail starts in log mode")
+    check("smtp_password" not in snapshot, "the SMTP password is never returned")
+    call("POST", "/v2/admin/mail/test", body={"to": "probe@example.com"}, token=token, expect=200)
+    check(True, "a test mail is accepted in log mode")
+    call("PATCH", "/v2/admin/settings", body={"mail_mode": "smtp"}, token=token, expect=400)
+    check(True, "enabling SMTP without a host is rejected")
+    call("PATCH", "/v2/admin/settings", body={"smtp_port": 70000}, token=token, expect=400)
+    check(True, "out of range SMTP ports are rejected")
+    call("PATCH", "/v2/admin/settings", body={"smtp_security": "ssl"}, token=token, expect=400)
+    check(True, "unknown SMTP security modes are rejected")
+    call("PATCH", "/v2/admin/settings", body={
+        "mail_from": "noreply@example.com",
+        "smtp_host": "smtp.example.com",
+        "smtp_port": 465,
+        "smtp_security": "tls",
+        "smtp_username": "probe@example.com",
+        "smtp_password": "app-code",
+        "mail_mode": "smtp",
+    }, token=token, expect=200)
+    _, snapshot = call("GET", "/v2/admin/settings", token=token, expect=200)
+    check(snapshot.get("mail_mode") == "smtp", "SMTP mode is stored")
+    check(snapshot.get("smtp_password_set") is True, "the admin view reports the stored password")
+    check("smtp_password" not in snapshot, "the admin view never returns the password")
+    _, config = call("GET", "/v2/auth/config", expect=200)
+    check(config.get("mail_mode") == "smtp", "public config reflects SMTP mode")
+    call("PATCH", "/v2/admin/settings", body={
+        "mail_mode": "log",
+        "mail_from": "",
+        "smtp_host": "",
+        "smtp_username": "",
+        "smtp_password": "",
+    }, token=token, expect=200)
+    _, config = call("GET", "/v2/auth/config", expect=200)
+    check(config.get("mail_mode") == "log", "log mode is restored")
+
     print("== validation ==")
     call("PATCH", "/v2/admin/settings", body={"password_min_length": 3}, token=token, expect=400)
     check(True, "out of range values are rejected")
@@ -149,6 +193,11 @@ finally:
         "allow_registration": original.get("allow_registration", True),
         "captcha_enabled": original.get("captcha_enabled", False),
         "password_min_length": original.get("password_min_length", 8),
+        "mail_mode": "log",
+        "mail_from": "",
+        "smtp_host": "",
+        "smtp_username": "",
+        "smtp_password": "",
     }, token=token)
 
 print(f"\nRESULT: pass={PASS} fail={FAIL}")

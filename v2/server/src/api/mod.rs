@@ -278,6 +278,7 @@ pub fn router(state: SharedState) -> Router {
             "/v2/admin/site-icon",
             put(settings::put_site_icon).delete(settings::delete_site_icon),
         )
+        .route("/v2/admin/mail/test", post(settings::test_mail))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
         .route(
             "/v2/admin/settings",
