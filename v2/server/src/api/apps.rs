@@ -44,6 +44,29 @@ pub struct UpdateAppRequest {
     pub access_token_ttl: Option<i32>,
     /// Refresh token lifetime in seconds.
     pub refresh_token_ttl: Option<i32>,
+    /// Move the application to another group the caller owns; `0` moves it back to the caller.
+    #[serde(default, deserialize_with = "de_opt_id")]
+    pub group_id: Option<i64>,
+}
+
+/// IDs travel as strings in JSON elsewhere, so accept both `"123"` and `123`.
+fn de_opt_id<'de, D>(deserializer: D) -> std::result::Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Number(number)) => number
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| serde::de::Error::custom("group_id must be an integer")),
+        Some(serde_json::Value::String(text)) => text
+            .parse::<i64>()
+            .map(Some)
+            .map_err(|_| serde::de::Error::custom("group_id must be an integer")),
+        _ => Err(serde::de::Error::custom("group_id must be an integer")),
+    }
 }
 
 fn validate_redirect_uris(uris: &[String]) -> Result<()> {
@@ -253,6 +276,50 @@ pub async fn update_app(
     AppJson(req): AppJson<UpdateAppRequest>,
 ) -> Result<Json<Value>> {
     let (app, _) = authz::require_app_manage(&state.db, &principal, aid).await?;
+    let mut transfer: Option<(Option<i64>, i64)> = None;
+    if let Some(target) = req.group_id {
+        let current_group = if app.owner_kind() == OwnerType::Group {
+            Some(app.owner_id)
+        } else {
+            None
+        };
+        if target == 0 {
+            if current_group.is_none() {
+                return Err(ApiError::input_invalid(
+                    "the application already belongs to a person",
+                ));
+            }
+            let Some(user_id) = principal.user_id() else {
+                return Err(ApiError::access_denied(
+                    "Only a signed-in user can own an application",
+                ));
+            };
+            transfer = Some((current_group, user_id));
+        } else {
+            if current_group == Some(target) {
+                return Err(ApiError::input_invalid(
+                    "the application already belongs to this group",
+                ));
+            }
+            repo::group_by_id(&state.db, target)
+                .await?
+                .ok_or_else(|| ApiError::input_invalid("unknown target group"))?;
+            if !principal.is_platform_admin {
+                let Some(uid) = principal.user_id() else {
+                    return Err(ApiError::access_denied(
+                        "You must be an owner of the target group",
+                    ));
+                };
+                let role = repo::group_role(&state.db, target, uid).await?;
+                if role != Some(MemberRole::Owner) {
+                    return Err(ApiError::access_denied(
+                        "You must be an owner of the target group",
+                    ));
+                }
+            }
+            transfer = Some((current_group, target));
+        }
+    }
     if let Some(name) = req.name.as_deref() {
         if name.trim().is_empty() || name.chars().count() > 64 {
             return Err(ApiError::input_invalid("name must be 1..64 characters"));
@@ -304,6 +371,35 @@ pub async fn update_app(
         req.refresh_token_ttl,
     )
     .await?;
+    if let Some((from_group, to)) = transfer {
+        let target_group = if req.group_id == Some(0) { None } else { Some(to) };
+        repo::move_app(
+            &state.db,
+            aid,
+            if target_group.is_some() {
+                OwnerType::Group
+            } else {
+                OwnerType::User
+            },
+            to,
+        )
+        .await?;
+        let _ = repo::audit(
+            &state.db,
+            state.ids.next_long(),
+            principal.user_id(),
+            "app.transferred",
+            Some("app"),
+            Some(aid),
+            None,
+            Some(json!({
+                "from_group": from_group,
+                "to_group": target_group,
+                "to_user": if target_group.is_none() { Some(to) } else { None },
+            })),
+        )
+        .await;
+    }
     let _ = repo::audit(
         &state.db,
         state.ids.next_long(),

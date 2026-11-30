@@ -874,7 +874,13 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateAppRequest"
+                "$ref": "#/components/schemas/UpdateAppRequest",
+                "properties": {
+                  "group_id": {
+                    "type": "integer",
+                    "description": "把应用迁移到另一个你拥有的组织；传 0 迁回个人"
+                  }
+                }
               }
             }
           }

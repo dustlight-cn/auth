@@ -126,6 +126,20 @@
               </div>
               <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onLogo" />
             </div>
+            <div v-if="ownerOptions.length > 1" class="field">
+              <label class="field__label">{{ t("apps.owner") }}</label>
+              <q-select
+                v-model="editForm.groupId"
+                :options="ownerOptions"
+                option-value="value"
+                option-label="label"
+                emit-value
+                map-options
+                dense
+                outlined
+              />
+              <span class="field__hint">{{ t("apps.ownerHint") }}</span>
+            </div>
             <div class="field__grid">
               <div class="field">
                 <label class="field__label">{{ t("common.name") }}</label>
@@ -324,6 +338,7 @@ interface AppItem {
   access_token_ttl: number;
   refresh_token_ttl: number;
   logo?: string | null;
+  owner: { type: string; id: string | null; name: string; slug?: string | null };
 }
 
 const route = useRoute();
@@ -352,6 +367,7 @@ const editForm = reactive({
   accessTtl: 900,
   refreshTtl: 2592000,
   enabled: true,
+  groupId: "0",
 });
 const logoInput = ref<HTMLInputElement | null>(null);
 const logoVersion = ref(Date.now());
@@ -411,6 +427,18 @@ async function create() {
   }
 }
 
+const ownerOptions = computed(() => {
+  const groups = (session.user?.groups ?? []).filter((group) => group.role === "owner");
+  return [
+    { value: "0", label: t("apps.ownerPersonal") },
+    ...groups.map((group) => ({ value: String(group.gid ?? ""), label: group.name })),
+  ];
+});
+
+function currentOwnerGroup(app: AppItem): string {
+  return app.owner.type === "group" && app.owner.id ? String(app.owner.id) : "0";
+}
+
 function openEdit(app: AppItem) {
   editing.value = app;
   editForm.name = app.name;
@@ -422,6 +450,7 @@ function openEdit(app: AppItem) {
   editForm.accessTtl = app.access_token_ttl;
   editForm.refreshTtl = app.refresh_token_ttl;
   editForm.enabled = app.status === 0;
+  editForm.groupId = currentOwnerGroup(app);
   editDialog.value = true;
 }
 
@@ -492,7 +521,8 @@ async function save() {
   if (!editing.value) return;
   busy.value = true;
   try {
-    await patch(`/v2/apps/${editing.value.aid}`, {
+    const before = editing.value;
+    const payload: Record<string, unknown> = {
       name: editForm.name.trim(),
       description: editForm.description.trim(),
       redirect_uris: editForm.redirectUris.map((uri) => uri.trim()).filter(Boolean),
@@ -502,9 +532,16 @@ async function save() {
       is_public: editForm.isPublic,
       access_token_ttl: Number(editForm.accessTtl),
       refresh_token_ttl: Number(editForm.refreshTtl),
-    });
+    };
+    const transferred = editForm.groupId !== currentOwnerGroup(before);
+    if (transferred) payload.group_id = editForm.groupId;
+    await patch(`/v2/apps/${before.aid}`, payload);
     editDialog.value = false;
     Notify.create({ type: "positive", message: t("msg.saved") });
+    if (transferred) {
+      router.push(editForm.groupId === "0" ? "/apps" : `/organizations/${editForm.groupId}/apps`);
+      return;
+    }
     await load();
   } catch (error) {
     showError(error);

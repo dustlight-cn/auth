@@ -290,13 +290,13 @@ def main():
 
     print("== userinfo ==")
     status, info, _, _ = call("GET", "/userinfo", token=tokens["access_token"], expect=200)
-    check(info.get("sub") == claims["sub"], "GET /userinfo returns the same subject")
+    check(info.get("sub") == "root", "GET /userinfo returns the username (v1 compatible)")
     request = urllib.request.Request(BASE + "/userinfo", data=b"", method="POST",
                                      headers={"Authorization": "Bearer " + tokens["access_token"],
                                               "Content-Type": "application/x-www-form-urlencoded"})
     with urllib.request.urlopen(request) as response:
         posted = json.loads(response.read())
-    check(posted.get("sub") == claims["sub"], "POST /userinfo works as well")
+    check(posted.get("sub") == "root", "POST /userinfo works as well (v1 compatible)")
 
     print("== RP-initiated logout ==")
     status, _, headers, _ = call(

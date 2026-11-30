@@ -705,6 +705,22 @@ pub async fn update_app(
     Ok(())
 }
 
+/// Change who owns an application (a user or a group).
+pub async fn move_app(
+    db: &PgPool,
+    id: i64,
+    owner_type: crate::models::OwnerType,
+    owner_id: i64,
+) -> Result<()> {
+    sqlx::query("UPDATE apps SET owner_type = $2, owner_id = $3, updated_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(owner_type.as_i16())
+        .bind(owner_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 pub async fn delete_app(db: &PgPool, id: i64) -> Result<()> {
     sqlx::query("DELETE FROM apps WHERE id = $1")
         .bind(id)

@@ -213,7 +213,9 @@ def main():
     check(claims["aud"] == client_id, "id_token aud is the client id")
 
     info = jget("/userinfo", token=access)
-    check(info["sub"] == str(uid), "userinfo sub")
+    # v1 returned the username here while the id_token carried the numeric id; Rancher maps its
+    # principals from the userinfo subject, so keep that behaviour.
+    check(info["sub"] == username, "userinfo sub is the username (v1 compatible)")
     check(info.get("email") == username + "@example.com", "userinfo email from scope")
 
     intro = form("/oauth/introspect", {"token": access}, basic="%s:%s" % (client_id, client_secret))
