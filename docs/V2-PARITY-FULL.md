@@ -1621,3 +1621,23 @@ Redis 里 `v2:refresh:*` 的 TTL 其实是 30 天，但记录里的 `expiration`
 ```
 
 回归：13 套件 251 项全绿。
+
+### 补充：重定向到 CDN，而不是源站
+
+只配预签名 URL 时，`Location` 指向 COS **源站**（`auth-1251585190.cos.ap-guangzhou.myqcloud.com`），
+绕过了 CDN。生产已设置：
+
+```
+--set server.storage.publicUrl=https://accounts.dustlight.cn
+```
+
+现在：
+
+```
+GET /v2/groups/200051/logo -> 307 Location: https://accounts.dustlight.cn/upload/auth-v2/group-logos/200051.png
+跟随 -> 200 image/png（响应头 X-Cache-Lookup / Cache-Control: max-age=3600 来自 CDN）
+```
+
+- 源站 COS 未签名访问返回 403，桶保持私有；CDN 回源带鉴权
+- `cdn.dustlight.cn` 目前解析到别处、并不服务这个桶，所以用 `accounts.dustlight.cn`（同一个桶的 CDN）
+- 以后有独立媒体域名，只需改这一个 value，无需改代码
