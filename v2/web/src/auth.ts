@@ -128,7 +128,7 @@ export function restoreSession() {
     } else if (session.user?.groups?.length) {
       selectGroup(session.user.groups[0]);
     }
-    onUnauthorized(() => signOut());
+    onUnauthorized(() => signOut(false));
   }
 }
 
@@ -155,16 +155,22 @@ export function setSession(login: LoginResponse) {
   }
 }
 
-export function signOut() {
+/// `force` clears the shared storage too. The automatic "session expired" path calls it with
+/// `false`, so a tab that still holds an old token cannot wipe the session another tab renewed.
+export function signOut(force = true) {
+  const stored = localStorage.getItem(STORAGE_TOKEN);
+  const newerElsewhere = stored !== null && session.token !== null && stored !== session.token;
   session.token = null;
   session.user = null;
   session.currentGroup = null;
   setToken(null);
   setRefreshToken(null);
-  localStorage.removeItem(STORAGE_TOKEN);
-  localStorage.removeItem(STORAGE_REFRESH);
-  localStorage.removeItem(STORAGE_USER);
-  localStorage.removeItem(STORAGE_GROUP);
+  if (force || !newerElsewhere) {
+    localStorage.removeItem(STORAGE_TOKEN);
+    localStorage.removeItem(STORAGE_REFRESH);
+    localStorage.removeItem(STORAGE_USER);
+    localStorage.removeItem(STORAGE_GROUP);
+  }
 }
 
 export async function login(loginName: string, password: string, captcha?: CaptchaAnswer) {

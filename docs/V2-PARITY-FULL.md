@@ -1641,3 +1641,22 @@ GET /v2/groups/200051/logo -> 307 Location: https://accounts.dustlight.cn/upload
 - 源站 COS 未签名访问返回 403，桶保持私有；CDN 回源带鉴权
 - `cdn.dustlight.cn` 目前解析到别处、并不服务这个桶，所以用 `accounts.dustlight.cn`（同一个桶的 CDN）
 - 以后有独立媒体域名，只需改这一个 value，无需改代码
+
+### 补充：旧标签页不能清掉新会话
+
+修复之前，服务端在判定"refresh 过期"时会 `remove_refresh`，所以旧浏览器里存着一个**已经被服务端删除**的
+refresh token。用户重新登录后，如果还有另一个标签页停留在旧状态：
+
+```
+旧标签页：401 -> 用内存里的旧 refresh 刷新 -> 400
+        -> signOut() -> 清空共享 localStorage
+        -> 新登录的标签页也被踢回 /login?reason=expired
+```
+
+现在：
+
+- 刷新失败后先用 localStorage 里别的标签页可能已经续好的新 token 重试
+- `signOut(false)`（自动过期路径）只在"存储里的 token 就是当前 token"时才清理，不会覆盖别的标签页刚续的会话
+- 手动退出仍是 `signOut(true)`，一定清干净
+
+实测：新会话删掉 access key 后重载页面 → `401 me → 200 token → 200 me`，保持登录。

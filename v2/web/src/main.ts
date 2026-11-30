@@ -27,7 +27,7 @@ async function boot() {
 // One place decides what happens when the credentials stop working: clear the session and send
 // the user to the sign-in page with a reason, instead of leaving broken screens around.
 onUnauthorized(() => {
-  signOut();
+  signOut(false);
   // A full reload guarantees a clean state (no half-rendered pages) and keeps the reason so the
   // sign-in page can explain what happened.
   const current = window.location.pathname + window.location.search;

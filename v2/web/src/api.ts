@@ -250,6 +250,8 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 async function request(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
+  syncTokensFromStorage();
+  const attemptToken = token;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -278,8 +280,20 @@ async function request(method: string, path: string, body?: unknown, retry = tru
     if (refreshed) {
       const retried = await request(method, path, body, false);
       // the refreshed token can be refused too (session revoked) - still end up on the login page
-      if (retried.status === 401) unauthorizedHandler?.();
+      if (retried.status === 401) {
+        syncTokensFromStorage();
+        if (token && token !== attemptToken && token !== null) {
+          return request(method, path, body, false);
+        }
+        unauthorizedHandler?.();
+      }
       return retried;
+    }
+    // This tab may hold an old refresh token while another tab has already signed in again.
+    syncTokensFromStorage();
+    if (token && token !== attemptToken) {
+      const retried = await request(method, path, body, false);
+      if (retried.status !== 401) return retried;
     }
     unauthorizedHandler?.();
   }
