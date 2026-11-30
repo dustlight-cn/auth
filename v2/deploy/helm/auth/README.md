@@ -62,6 +62,7 @@ server:
 | `server.jwt.existingSecret` | `""` | 包含 `signing-key` / `verifier-key` 的 Secret；也可用 `signingKey` / `verifierKey` 直接传 PEM |
 | `server.storage.mode` | `s3` | `s3` 或 `local` |
 | `server.storage.s3.existingSecret` | `""` | 包含 `access-key` / `secret-key` 的 Secret |
+| `server.storage.publicUrl` | `""` | 图片的公开前缀（CDN/桶域名）；空则返回 S3 预签名 URL |
 | `server.mail.*` | `log` | `log` 只写日志；`smtp` 需要 host/from/密码 |
 | `server.sms.*` | 关闭 | 腾讯云短信（Secret 里放 `secret-id` / `secret-key`） |
 | `web.enabled` | `true` | 是否部署控制台容器 |

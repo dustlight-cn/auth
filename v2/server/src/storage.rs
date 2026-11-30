@@ -66,7 +66,7 @@ pub async fn save(
 ) -> Result<String> {
     if config.mode == "s3" {
         let key = object_key(&config.s3.prefix, kind, id, ext);
-        s3_put(&config.s3, &key, bytes).await?;
+        s3_put(&config.s3, &key, bytes, mime_for_key(&key)).await?;
         // drop older objects with a different extension
         for other in ["png", "jpg", "webp"] {
             if other != ext {
@@ -97,6 +97,80 @@ pub async fn save(
         }
         Ok(key)
     }
+}
+
+/// Where a browser should fetch the object from, or `None` when this server has to stream it.
+///
+/// A configured `public_url` (a CDN in front of the bucket) gives stable, cacheable URLs;
+/// otherwise an S3 presigned URL is generated so the bucket can stay private.
+pub fn redirect_url(config: &StorageConfig, key: &str, ttl_secs: u64) -> Result<Option<String>> {
+    if !safe_key(key) {
+        return Err(ApiError::internal("invalid storage key"));
+    }
+    let public = config.public_url.trim().trim_end_matches('/');
+    if !public.is_empty() {
+        return Ok(Some(format!("{public}/{key}")));
+    }
+    if config.mode == "s3" && !config.s3.endpoint.trim().is_empty() {
+        return presign_get(&config.s3, key, ttl_secs).map(Some);
+    }
+    Ok(None)
+}
+
+fn presign_get(s3: &S3Config, key: &str, ttl_secs: u64) -> Result<String> {
+    let target = target(s3, key)?;
+    let now = chrono::Utc::now();
+    let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+    let date = now.format("%Y%m%d").to_string();
+    let scope = format!("{date}/{}/s3/aws4_request", s3.region);
+    let credential = format!("{}/{scope}", s3.access_key);
+    let mut params: Vec<(String, String)> = vec![
+        ("X-Amz-Algorithm".into(), "AWS4-HMAC-SHA256".into()),
+        ("X-Amz-Credential".into(), credential),
+        ("X-Amz-Date".into(), amz_date.clone()),
+        ("X-Amz-Expires".into(), ttl_secs.to_string()),
+        ("X-Amz-SignedHeaders".into(), "host".into()),
+        (
+            "response-content-type".into(),
+            mime_for_key(key).to_string(),
+        ),
+        (
+            "response-cache-control".into(),
+            "public, max-age=300".into(),
+        ),
+    ];
+    params.sort();
+    let canonical_query = params
+        .iter()
+        .map(|(k, v)| format!("{}={}", uri_encode(k), uri_encode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let canonical_request = format!(
+        "GET
+{}
+{canonical_query}
+host:{}
+
+host
+UNSIGNED-PAYLOAD",
+        target.canonical_uri, target.host
+    );
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256
+{amz_date}
+{scope}
+{}",
+        sha256_hex(canonical_request.as_bytes())
+    );
+    let mut key = hmac(format!("AWS4{}", s3.secret_key).as_bytes(), &date);
+    key = hmac(&key, &s3.region);
+    key = hmac(&key, "s3");
+    key = hmac(&key, "aws4_request");
+    let signature = hex(&hmac(&key, &string_to_sign));
+    Ok(format!(
+        "{}?{canonical_query}&X-Amz-Signature={signature}",
+        target.url
+    ))
 }
 
 pub async fn load(config: &StorageConfig, key: &str) -> Result<Vec<u8>> {
@@ -195,14 +269,33 @@ fn signed_headers(
     target: &Target,
     payload_hash: &str,
 ) -> Vec<(String, String)> {
+    signed_headers_with_type(s3, method, target, payload_hash, None)
+}
+
+fn signed_headers_with_type(
+    s3: &S3Config,
+    method: &str,
+    target: &Target,
+    payload_hash: &str,
+    content_type: Option<&str>,
+) -> Vec<(String, String)> {
     let now = chrono::Utc::now();
     let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
     let date = now.format("%Y%m%d").to_string();
-    let canonical_headers = format!(
-        "host:{}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n",
-        target.host
-    );
-    let signed = "host;x-amz-content-sha256;x-amz-date";
+    let canonical_headers = match content_type {
+        Some(value) => format!(
+            "content-type:{value}\nhost:{}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n",
+            target.host
+        ),
+        None => format!(
+            "host:{}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n",
+            target.host
+        ),
+    };
+    let signed = match content_type {
+        Some(_) => "content-type;host;x-amz-content-sha256;x-amz-date",
+        None => "host;x-amz-content-sha256;x-amz-date",
+    };
     let canonical_request = format!(
         "{method}\n{}\n\n{canonical_headers}\n{signed}\n{payload_hash}",
         target.canonical_uri
@@ -231,12 +324,15 @@ fn signed_headers(
     ]
 }
 
-async fn s3_put(s3: &S3Config, key: &str, bytes: &[u8]) -> Result<()> {
+async fn s3_put(s3: &S3Config, key: &str, bytes: &[u8], content_type: &str) -> Result<()> {
     let target = target(s3, key)?;
     let payload_hash = sha256_hex(bytes);
-    let headers = signed_headers(s3, "PUT", &target, &payload_hash);
+    let headers = signed_headers_with_type(s3, "PUT", &target, &payload_hash, Some(content_type));
     let client = reqwest::Client::new();
-    let mut request = client.put(&target.url).body(bytes.to_vec());
+    let mut request = client
+        .put(&target.url)
+        .header("content-type", content_type)
+        .body(bytes.to_vec());
     for (name, value) in &headers {
         request = request.header(name.as_str(), value.as_str());
     }

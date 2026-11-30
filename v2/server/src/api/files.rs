@@ -2,7 +2,7 @@
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
@@ -26,16 +26,32 @@ fn check_size(state: &SharedState, bytes: &Bytes) -> Result<()> {
     Ok(())
 }
 
-fn image_response(bytes: Vec<u8>, key: &str) -> Response {
-    (
+/// Images live in object storage. Redirect there instead of streaming through the API, so the
+/// CDN/bucket serves them and this process only answers a 307 (what v1 did, too).
+async fn image_response(state: &SharedState, key: &str) -> Result<Response> {
+    if let Some(url) = storage::redirect_url(&state.cfg.storage, key, 600)? {
+        return Ok((
+            StatusCode::TEMPORARY_REDIRECT,
+            [
+                (
+                    header::LOCATION,
+                    HeaderValue::from_str(&url)
+                        .map_err(|_| ApiError::internal("invalid storage url"))?,
+                ),
+                (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300")),
+            ],
+        )
+            .into_response());
+    }
+    Ok((
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, storage::mime_for_key(key)),
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
-        bytes,
+        storage::load(&state.cfg.storage, key).await?,
     )
-        .into_response()
+        .into_response())
 }
 
 /// `GET /v2/users/{uid}/avatar`
@@ -49,10 +65,7 @@ pub async fn get_avatar(
     let key = user
         .avatar_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(image_response(
-        storage::load(&state.cfg.storage, &key).await?,
-        &key,
-    ))
+    image_response(&state, &key).await
 }
 
 /// `PUT /v2/users/{uid}/avatar` -- raw image body (png/jpeg/webp)
@@ -118,10 +131,7 @@ pub async fn get_group_logo(
         .await?
         .flatten()
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(image_response(
-        storage::load(&state.cfg.storage, &key).await?,
-        &key,
-    ))
+    image_response(&state, &key).await
 }
 
 /// `PUT /v2/groups/{gid}/logo` -- raw image body (png/jpeg/webp)
@@ -183,10 +193,7 @@ pub async fn get_logo(State(state): State<SharedState>, Path(aid): Path<i64>) ->
     let key = app
         .logo_key
         .ok_or_else(|| ApiError::new(code::RESOURCE_NOT_FOUND))?;
-    Ok(image_response(
-        storage::load(&state.cfg.storage, &key).await?,
-        &key,
-    ))
+    image_response(&state, &key).await
 }
 
 /// `PUT /v2/apps/{aid}/logo` -- raw image body (png/jpeg/webp)

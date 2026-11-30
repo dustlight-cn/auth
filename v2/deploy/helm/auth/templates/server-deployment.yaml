@@ -54,6 +54,8 @@ spec:
               valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: signing-key}}
             - name: JWT_VERIFIER_KEY
               valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: verifier-key}}
+            - name: AUTH_STORAGE_PUBLIC_URL
+              value: {{ .Values.server.storage.publicUrl | default "" | quote }}
             - name: AUTH_STORAGE_MODE
               value: {{ .Values.server.storage.mode | quote }}
             - name: AUTH_S3_ENDPOINT

@@ -424,6 +424,9 @@ impl Config {
         if let Some(v) = env("STORAGE_ROOT") {
             self.storage.root = v;
         }
+        if let Some(v) = env("AUTH_STORAGE_PUBLIC_URL") {
+            self.storage.public_url = v;
+        }
         if let Some(v) = env("AUTH_STORAGE_MODE") {
             self.storage.mode = v;
         }

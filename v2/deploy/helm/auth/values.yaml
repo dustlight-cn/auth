@@ -34,6 +34,8 @@ server:
     signingKey: ""
     verifierKey: ""
   storage:
+    # -- public base URL for uploaded files (CDN in front of the bucket); empty = presigned URLs
+    publicUrl: ""
     mode: s3
     s3:
       endpoint: https://cos.ap-guangzhou.myqcloud.com

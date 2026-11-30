@@ -2,7 +2,7 @@
 
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -45,6 +45,20 @@ pub async fn get_site_icon(State(state): State<SharedState>) -> Result<Response>
     let Some(key) = settings.site_icon else {
         return Err(ApiError::new(code::RESOURCE_NOT_FOUND));
     };
+    if let Some(url) = crate::storage::redirect_url(&state.cfg.storage, &key, 600)? {
+        return Ok((
+            StatusCode::TEMPORARY_REDIRECT,
+            [
+                (
+                    header::LOCATION,
+                    HeaderValue::from_str(&url)
+                        .map_err(|_| ApiError::internal("invalid storage url"))?,
+                ),
+                (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
+            ],
+        )
+            .into_response());
+    }
     let bytes = crate::storage::load(&state.cfg.storage, &key).await?;
     Ok((
         StatusCode::OK,

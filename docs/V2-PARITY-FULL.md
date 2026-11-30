@@ -1550,3 +1550,33 @@ match: True
 （OneDev 的 client：`112eb03369430000`，redirect `https://onedev.nie.dustlight.cn/~sso/callback/Dustlight`，scope `openid profile email`）
 
 回归：13 套件 251 项全绿。
+
+## 七十三、头像/图标改为 307 重定向（第七十四轮）
+
+### 问题
+
+`GET /v2/users/{uid}/avatar`、`/v2/groups/{gid}/logo`、`/v2/apps/{aid}/logo`、`/v2/site/icon`
+之前由 API 从对象存储读出来再返回（200 + 字节），图片流量全压在 API 上，也无法利用 CDN 缓存。
+v1 的 `StorageHandler.doGet` 是重定向到存储的。
+
+### 修复
+
+- 配置了 `server.storage.publicUrl`（CDN / 桶的公开前缀）时：`307` 到 `{publicUrl}/{key}`
+- 否则 S3 模式：`307` 到 **SigV4 预签名 URL**（10 分钟有效，附带
+  `response-content-type` / `response-cache-control`，旧对象也能带正确的 Content-Type）
+- 本地存储模式：继续由服务端返回字节
+- 新增环境变量 `AUTH_STORAGE_PUBLIC_URL`，chart 增加 `server.storage.publicUrl`
+- 上传对象时补上 `Content-Type` 并纳入签名
+
+### 验证
+
+```
+GET /v2/groups/200051/logo
+  307 Location: https://auth-1251585190.cos.ap-guangzhou.myqcloud.com/upload/auth-v2/group-logos/200051.png?X-Amz-Algorithm=...&response-content-type=image%2Fpng&X-Amz-Signature=...
+  Cache-Control: public, max-age=300
+
+跟随重定向 -> 200 image/png 6895 bytes
+浏览器 Image() -> naturalWidth=128
+```
+
+回归：13 套件 251 项全绿（测试客户端会跟随 307）。
