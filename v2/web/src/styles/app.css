@@ -950,3 +950,17 @@ select.input { cursor: pointer; }
   .drawer-slide-enter-active,
   .drawer-slide-leave-active { transition: none; }
 }
+
+/* ============================================================ authorisation */
+.consent-app {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card, 12px);
+  background: var(--hover);
+}
+.consent-app__name { font-size: var(--font-16); font-weight: var(--weight-medium); color: var(--ink); }
+.consent-app__meta { font-size: var(--font-12); color: var(--ink-3); word-break: break-all; }
+.app-logo { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }

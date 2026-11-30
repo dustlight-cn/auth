@@ -221,3 +221,28 @@ pub async fn authenticate_client(state: &AppState, header: Option<&str>) -> Resu
         (false, None) => Err(ApiError::oauth("Client has no secret configured")),
     }
 }
+
+/// Bearer token when present, `None` when the request has none. Used by the authorization
+/// endpoint so a browser can be sent to the console instead of getting a 401.
+pub struct OptionalPrincipal(pub Option<Principal>);
+
+impl FromRequestParts<SharedState> for OptionalPrincipal {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &SharedState,
+    ) -> Result<Self, Self::Rejection> {
+        let token = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        match token {
+            Some(token) => Ok(Self(Some(load_principal(state, &token).await?))),
+            None => Ok(Self(None)),
+        }
+    }
+}

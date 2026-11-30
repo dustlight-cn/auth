@@ -100,6 +100,12 @@ async function submit() {
       return;
     }
     await login(account.value.trim(), password.value, answer);
+    const pending = sessionStorage.getItem("auth.v2.redirect");
+    if (pending) {
+      sessionStorage.removeItem("auth.v2.redirect");
+      window.location.assign(pending);
+      return;
+    }
     router.push((route.query.redirect as string) || "/");
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {

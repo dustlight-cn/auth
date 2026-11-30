@@ -1278,3 +1278,48 @@ GET /v2/me → groups[0].logo = "/v2/groups/200051/logo"
 ```
 
 没有上传图标的组织现在显示首字母色块（与组织列表页一致），不再是通用图标。
+## 六十七、OIDC 授权页：v2 控制台补上「确认授权」（第六十八轮）
+
+### 现象
+
+用 OIDC 客户端登录时，浏览器打开的不是授权页，而是个人中心。
+
+### 根因
+
+- v1 的授权/同意页其实在 **v1 的 auth-ui 里**；`accounts.dustlight.cn/oauth/authorize` 命中的是前端路由
+- v2 服务端的 `/oauth/authorize` 设计为「控制台带 Bearer 调用」，返回 `consent_required` 或直接 302；**v2 控制台一直没有实现这个页面**
+- 切换后 v1 前端被 v2 控制台替换，`/oauth/authorize` 落到 v2 的兜底路由 `/:pathMatch(.*)* → /`，于是回到了个人中心
+
+### 修复
+
+服务端（`oauth.rs` / `authn.rs`）：
+
+- `GET /oauth/authorize` 支持**可选鉴权**：没有 Bearer 时 302 到 `AUTH_CONSOLE_URL/authorize?<原查询串>`
+- 新增 `json=1` 模式：已授权时返回 `{ "redirect": "..." }` 而不是 302（浏览器 fetch 读不到跨域 302 的 Location）
+- `consent_required` 响应里额外返回 `sid`；`POST /oauth/authorize` 接受 body 里的 `sid`
+  （控制台在 `accounts` 域，跨站拿不到 `api` 域的 Cookie，所以不依赖 Cookie）
+- 原有 Bearer 行为、错误重定向、form_post 全部保持不变
+
+控制台：
+
+- 新增 `/authorize` 页面（别名 `/oauth/authorize`）
+- 未登录 → 记住完整授权 URL，登录后自动回到授权页（`sessionStorage`）
+- 已授权 → 直接跟随 `redirect`
+- 需要同意 → 显示应用名称、回调地址、scope 列表，允许/拒绝
+- 拒绝走 `access_denied` 重定向，与 OAuth 规范一致
+
+### 验证
+
+```
+GET https://api.dustlight.cn/oauth/authorize?...（无 Bearer）
+  -> 302 https://accounts.dustlight.cn/authorize?client_id=...&redirect_uri=...
+
+浏览器（真实账号，confidential client）：
+  未登录访问授权页 -> /login
+  登录后 -> 自动回到 /authorize，显示「确认授权」与 consent-conf、openid/profile
+  点「允许」-> https://example.com/callback?code=...&state=xyz123
+  public client 未带 PKCE -> 正确返回 invalid_request / PKCE is required
+  控制台异常 0
+```
+
+回归：12 套件 239 项全绿。

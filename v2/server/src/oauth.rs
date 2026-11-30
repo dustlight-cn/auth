@@ -194,6 +194,56 @@ fn left_half_hash(value: &str) -> String {
 }
 
 /// Redirect back to the client with OAuth error parameters (never for an unvalidated redirect_uri).
+
+/// Browser flow: the API has no bearer token, so send the browser to the console, which will
+/// sign the user in and render the consent screen.
+fn console_authorize_redirect(console_url: &str, params: &BTreeMap<String, String>) -> Response {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in params {
+        serializer.append_pair(key, value);
+    }
+    let query = serializer.finish();
+    let base = console_url.trim_end_matches('/');
+    let location = if query.is_empty() {
+        format!("{base}/authorize")
+    } else {
+        format!("{base}/authorize?{query}")
+    };
+    (StatusCode::FOUND, [(header::LOCATION, location)]).into_response()
+}
+
+fn error_or_json(
+    json_mode: bool,
+    redirect_uri: &str,
+    error: &str,
+    description: &str,
+    state: Option<&str>,
+) -> Response {
+    if json_mode {
+        let mut params = vec![
+            ("error", error.to_string()),
+            ("error_description", description.to_string()),
+        ];
+        if let Some(state) = state {
+            params.push(("state", state.to_string()));
+        }
+        return json_response(json!({ "redirect": append_query(redirect_uri, &params) }));
+    }
+    error_redirect(redirect_uri, error, description, state)
+}
+
+fn authorize_or_json(
+    json_mode: bool,
+    redirect_uri: &str,
+    response_mode: &str,
+    params: &[(&str, String)],
+) -> Response {
+    if json_mode {
+        return json_response(json!({ "redirect": append_query(redirect_uri, params) }));
+    }
+    authorize_response(redirect_uri, response_mode, params)
+}
+
 fn error_redirect(
     redirect_uri: &str,
     error: &str,
@@ -302,10 +352,21 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 /// `consent_required` so the UI can render the consent screen.
 pub async fn authorize_get(
     State(state): State<SharedState>,
-    principal: Principal,
+    principal: crate::authn::OptionalPrincipal,
     _headers: HeaderMap,
     params: crate::api::Params,
 ) -> Result<Response> {
+    let Some(principal) = principal.0 else {
+        let console = state.cfg.server.console_url.trim();
+        if console.is_empty() {
+            return Err(ApiError::unauthenticated("Missing bearer token"));
+        }
+        return Ok(console_authorize_redirect(console, &params.0));
+    };
+    let json_mode = params
+        .get("json")
+        .map(|value| value == "1" || value == "true")
+        .unwrap_or(false);
     let user = principal.require_user()?.clone();
     let state_param = params.get("state").map(|v| v.to_string());
 
@@ -334,7 +395,7 @@ pub async fn authorize_get(
         None | Some("query") => "query".to_string(),
         Some("form_post") => "form_post".to_string(),
         Some(_) => {
-            return Ok(error_redirect(
+            return Ok(error_or_json(json_mode, 
                 &redirect_uri,
                 "invalid_request",
                 "response_mode must be query or form_post",
@@ -348,7 +409,7 @@ pub async fn authorize_get(
         .map(|v| v.to_string())
         .unwrap_or_else(|| "code".into());
     if response_type != "code" {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "unsupported_response_type",
             "only response_type=code is supported",
@@ -366,7 +427,7 @@ pub async fn authorize_get(
         .iter()
         .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
     {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "invalid_scope",
             &format!("unknown scope: {unknown}"),
@@ -381,7 +442,7 @@ pub async fn authorize_get(
         .unwrap_or("S256")
         .to_string();
     if app.is_public && code_challenge.is_none() {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "invalid_request",
             "PKCE is required for public clients",
@@ -389,7 +450,7 @@ pub async fn authorize_get(
         ));
     }
     if code_challenge.is_some() && code_challenge_method != "S256" {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "invalid_request",
             "only the S256 code_challenge_method is supported",
@@ -406,7 +467,7 @@ pub async fn authorize_get(
         .iter()
         .find(|value| !matches!(**value, "none" | "login" | "consent" | "select_account"))
     {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "invalid_request",
             &format!("unsupported prompt value: {bad}"),
@@ -414,7 +475,7 @@ pub async fn authorize_get(
         ));
     }
     if prompts.contains(&"none") && prompts.len() > 1 {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "invalid_request",
             "prompt=none cannot be combined with other values",
@@ -428,7 +489,7 @@ pub async fn authorize_get(
         .and_then(|value| value.parse::<i64>().ok())
     {
         if Utc::now().timestamp() - auth_time > max_age {
-            return Ok(error_redirect(
+            return Ok(error_or_json(json_mode, 
                 &redirect_uri,
                 "login_required",
                 "the authentication is older than max_age",
@@ -437,7 +498,7 @@ pub async fn authorize_get(
         }
     }
     if prompts.contains(&"login") {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "login_required",
             "the client asked for a fresh authentication",
@@ -453,7 +514,7 @@ pub async fn authorize_get(
     let force_consent = prompts.contains(&"consent");
 
     if prompts.contains(&"none") && !consented {
-        return Ok(error_redirect(
+        return Ok(error_or_json(json_mode, 
             &redirect_uri,
             "consent_required",
             "the user has not granted these scopes",
@@ -480,7 +541,7 @@ pub async fn authorize_get(
         if let Some(state_param) = state_param {
             query.push(("state", state_param));
         }
-        return Ok(authorize_response(&redirect_uri, &response_mode, &query));
+        return Ok(authorize_or_json(json_mode, &redirect_uri, &response_mode, &query));
     }
 
     let sid = uuid::Uuid::new_v4().to_string();
@@ -510,6 +571,7 @@ pub async fn authorize_get(
     let app_model = repo::to_app(&state.db, &app).await?;
     let mut response = json_response(json!({
         "consent_required": true,
+        "sid": sid,
         "app": app_model,
         "scopes": scope,
         "redirect_uri": redirect_uri,
@@ -579,7 +641,35 @@ pub async fn authorize_post(
     body: axum::body::Bytes,
 ) -> Result<Response> {
     let user = principal.require_user()?.clone();
-    let sid = cookie_value(&headers, SESSION_COOKIE)
+    let is_json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.starts_with("application/json"))
+        .unwrap_or(false);
+    let mut approved_from_body = false;
+    let mut sid_from_body: Option<String> = None;
+    if is_json {
+        if let Ok(value) = serde_json::from_slice::<Value>(&body) {
+            approved_from_body = value
+                .get("approved")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            sid_from_body = value
+                .get("sid")
+                .and_then(|v| v.as_str())
+                .map(|v| v.to_string());
+        }
+    } else {
+        for (key, value) in url::form_urlencoded::parse(&body) {
+            match key.as_ref() {
+                "approved" => approved_from_body = value == "true" || value == "1",
+                "sid" => sid_from_body = Some(value.into_owned()),
+                _ => {}
+            }
+        }
+    }
+    let sid = sid_from_body
+        .or_else(|| cookie_value(&headers, SESSION_COOKIE))
         .ok_or_else(|| invalid_request("No pending authorization"))?;
     let pending = state
         .store
@@ -593,34 +683,13 @@ pub async fn authorize_post(
     }
     state.store.del_pending(&sid).await?;
 
-    let approved = if body.is_empty() {
-        false
-    } else if headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.starts_with("application/json"))
-        .unwrap_or(false)
-    {
-        serde_json::from_slice::<Value>(&body)
-            .ok()
-            .and_then(|value| value.get("approved").and_then(|v| v.as_bool()))
-            .unwrap_or(false)
-    } else {
-        url::form_urlencoded::parse(&body)
-            .find(|(key, _)| key == "approved")
-            .map(|(_, value)| value == "true" || value == "1")
-            .unwrap_or(false)
-    };
+    let approved = approved_from_body;
 
     let response_mode = pending
         .response_mode
         .clone()
         .unwrap_or_else(|| "query".to_string());
-    let wants_json = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.starts_with("application/json"))
-        .unwrap_or(false);
+    let wants_json = is_json;
     if !approved {
         if wants_json {
             let mut params = vec![

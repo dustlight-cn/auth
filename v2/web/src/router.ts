@@ -18,6 +18,12 @@ export function createAppRouter() {
     { path: "/forgot-password", name: "forgot-password", component: () => import("./pages/ForgotPassword.vue") },
     { path: "/reset-password", name: "reset-password", component: () => import("./pages/ResetPassword.vue") },
     {
+      path: "/authorize",
+      name: "authorize",
+      alias: ["/oauth/authorize"],
+      component: () => import("./pages/Authorize.vue"),
+    },
+    {
       path: "/",
       component: MainLayout,
       children: [
