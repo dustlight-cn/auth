@@ -1363,3 +1363,19 @@ GET /v1/userinfo（Bearer）-> 200，含 email
 注意：诊断过程中轮换了 Rancher 应用的 client secret，Rancher 侧必须同步更新，否则会在 token 交换阶段失败（`invalid_client`）。
 
 回归：12 套件 239 项全绿。
+### 更正（第六十九轮补充）
+
+上面说"轮换了 Rancher client secret，需要更新 Rancher"是错的，已经恢复：
+
+v1 的 `clients.secret` 存的是 bcrypt 哈希（`$2a$10$GKTjI...`），把该哈希原样写回 v2 的
+`apps.client_secret_hash` 即可让**原来的 secret 继续有效**，Rancher 侧不需要任何改动。
+
+已用 Rancher 实际配置的 secret（`cattle-global-data/genericoidcconfig-clientsecret`）验证：
+
+```
+POST /v1/oauth/token  Basic(client_id, 原 secret)  -> 200
+id_token: iss=https://api.dustlight.cn  aud=1070cb5912430000  email=...  nonce=...
+GET /v1/userinfo                                   -> 200
+```
+
+今后排障时**不要**轮换生产 client secret；需要验证时，从 v1 的 bcrypt 哈希恢复，或者读部署里已有的配置。
