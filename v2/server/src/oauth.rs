@@ -927,6 +927,11 @@ pub async fn token_endpoint(
                             }
                         }
                     }
+                    tracing::warn!(
+                        client_id = %app.client_id,
+                        token = %&refresh[..refresh.len().min(8)],
+                        "refresh token rejected"
+                    );
                     return Err(invalid_request("Invalid refresh token"));
                 }
             };

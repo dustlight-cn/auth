@@ -137,6 +137,7 @@ let token: string | null = null;
 let refreshToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 let refreshing: Promise<boolean> | null = null;
+let refreshNetworkError = false;
 
 const REQUEST_TIMEOUT = 15000;
 const AUTH_FREE_PATHS = [
@@ -193,6 +194,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 async function refreshAccessToken(): Promise<boolean> {
   syncTokensFromStorage();
   const previousAccess = token;
+  refreshNetworkError = false;
   if (!refreshToken) return false;
   if (!refreshing) {
     refreshing = (async () => {
@@ -202,11 +204,22 @@ async function refreshAccessToken(): Promise<boolean> {
           refresh_token: refreshToken,
           client_id: "console",
         });
-        const response = await send("/oauth/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body,
-        });
+        let response: Response | null = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            response = await send("/oauth/token", {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              body,
+            });
+            break;
+          } catch {
+            // a rolling restart can reset this connection; give it another minute
+            refreshNetworkError = true;
+            await new Promise((resolve) => setTimeout(resolve, 800));
+          }
+        }
+        if (!response) return false;
         if (!response.ok) {
           // another tab may have rotated the refresh token while this request was in flight
           for (let attempt = 0; attempt < 10; attempt += 1) {
