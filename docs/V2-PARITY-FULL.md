@@ -1580,3 +1580,44 @@ GET /v2/groups/200051/logo
 ```
 
 回归：13 套件 251 项全绿（测试客户端会跟随 307）。
+
+## 七十四、真正的重新登录原因：刷新令牌 15 分钟后被判过期（第七十五轮）
+
+### 现象
+
+每次更新/隔十几分钟回到控制台都要重新登录；Rancher、OneDev 同样受影响。
+
+### 根因
+
+`TokenRecord.expiration` 存的是**访问令牌**的过期时间（登录 + 900 秒），但刷新处理器却用它判断刷新令牌：
+
+```rust
+if existing.is_expired() {
+    return Err(invalid_request("Refresh token expired"));
+}
+```
+
+Redis 里 `v2:refresh:*` 的 TTL 其实是 30 天，但记录里的 `expiration` 15 分钟后就过去了，
+于是**每一次刷新都返回 400 "Refresh token expired"**，前端 `onUnauthorized` 清会话 → 回登录页。
+
+这也解释了为什么：
+
+- 登录审计的间隔总是 ≈ 15–30 分钟（正好是访问令牌 TTL）
+- 服务端日志从来没有 `refresh token rejected`（走的是 expired 分支，不是 not-found）
+- 重启 Pod 并不影响令牌（Redis 持久化），所以"更新导致掉登录"其实是"更新后你回去用时早就过了 15 分钟"
+
+### 修复
+
+刷新分支不再检查 `TokenRecord::expiration`（它属于访问令牌），刷新令牌的生命周期以 Redis key 的 TTL
+（`refresh_token_ttl`，默认 30 天）为准。同时清掉了一个遗留的空 doc 注释，`clippy -D warnings` 恢复为零告警。
+
+### 验证
+
+```
+登录 -> Redis 里 v2:refresh:<token> 的 expiration = 登录时间 + 900s
+把该记录的 expiration 改到过去 -> POST /oauth/token（refresh_token）
+  修复前：400 "Refresh token expired"
+  修复后：200，返回新的 access_token / refresh_token
+```
+
+回归：13 套件 251 项全绿。

@@ -196,8 +196,6 @@ fn left_half_hash(value: &str) -> String {
     URL_SAFE_NO_PAD.encode(&digest[..16])
 }
 
-/// Redirect back to the client with OAuth error parameters (never for an unvalidated redirect_uri).
-
 /// Browser flow: the API has no bearer token, so send the browser to the console, which will
 /// sign the user in and render the consent screen.
 fn console_authorize_redirect(console_url: &str, params: &BTreeMap<String, String>) -> Response {
@@ -950,10 +948,9 @@ pub async fn token_endpoint(
                     return Err(invalid_request("The session of this refresh token was revoked"));
                 }
             }
-            if existing.is_expired() {
-                let _ = state.store.remove_refresh(&refresh).await;
-                return Err(invalid_request("Refresh token expired"));
-            }
+            // The Redis key TTL is the refresh token's real lifetime (`refresh_token_ttl`, 30 days
+            // by default). `TokenRecord::expiration` tracks the *access* token, so it must not be
+            // consulted here - doing so made every refresh fail once the access token expired.
             if let Some(grant_id) = existing.grant_id {
                 if !repo::grant_is_active(&state.db, grant_id).await? {
                     let _ = state.store.remove_access(&existing.access_token).await;

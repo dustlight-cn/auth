@@ -35,8 +35,6 @@ pub async fn send_with(
     subject: &str,
     body: &str,
 ) -> Result<()> {
-    {
-        let config = config;
         if log_mode(config) {
             tracing::info!(to, subject, body, "mail (log mode)");
             return Ok(());
@@ -82,7 +80,6 @@ pub async fn send_with(
             .await
             .map_err(|e| ApiError::internal(format!("cannot send mail: {e}")))?;
         Ok(())
-    }
 }
 
 /// Send using the settings actually in effect (administrators may override SMTP at runtime).
