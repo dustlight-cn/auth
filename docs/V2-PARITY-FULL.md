@@ -1217,3 +1217,36 @@ SendSms               -> FailedOperation.SignatureIncorrectOrUnapproved（签名
 这不是代码问题，需要腾讯云控制台处理：完成企业认证并重新提交签名"光与尘"，审核通过后无需改代码即可发送。
 
 在签名可用前，生产把短信开关保持开启也无实际发送；手机号相关流程（绑定/验证/找回）在没有任何用户绑定手机号的情况下不受影响。
+## 六十五、移动端菜单点不动：q-drawer 缺少 QLayout（第六十六轮）
+
+### 现象
+
+手机宽度下点右上角汉堡按钮，没有任何反应。
+
+### 根因
+
+`MainLayout.vue` 用了 Quasar 的 `<q-drawer>`，但页面外层没有 `<q-layout>`。Quasar 的 QDrawer 必须在 QLayout 里才有布局上下文，脱离 QLayout 时它只会在控制台报 `QDrawer needs to be child of QLayout`，然后渲染成一个不可见的空壳——于是 `drawer = true` 虽然执行了，界面上什么也不会出现。
+
+### 修复
+
+不再依赖 QDrawer，改成自绘抽屉：
+
+- 遮罩 `.drawer-backdrop` + 面板 `.drawer-panel`（272px，最大 84vw）
+- 顶部品牌行 + 关闭按钮，点击遮罩、按 Esc、切换路由都会关闭
+- 打开时锁定 body 滚动（`.no-scroll`）
+- 抽屉里补齐「账号 / 组织 / 平台 / 资源 / 语言」，语言切换从顶栏移入
+- 600px 以下隐藏顶栏的文档与语言按钮，只留汉堡与头像；品牌名超长省略号
+- 尊重 `prefers-reduced-motion`
+
+### 验证（390×844，真实浏览器）
+
+```
+drawer: 272×844, visibility visible, body locked
+点「安全」→ 路由变为 /security，抽屉自动关闭
+9 条路由（/ /security /grants /organizations /apps /docs /admin/*）
+  → 横向溢出 0，未捕获异常 0
+```
+
+另加了可复用脚本 `v2/web/scripts/mobile-check.cjs`：连本地 headless Edge 的调试端口，自动开抽屉、量宽度、逐路由检查溢出与异常，失败时退出码非零。
+
+回归：12 套件 239 项全绿。
