@@ -51,7 +51,8 @@
           v-for="group in groups"
           :key="group.gid"
           clickable
-          icon="workspaces"
+          :avatar="group.logo || ''"
+          :initial="(group.name || '?').slice(0, 1).toUpperCase()"
           :label="group.name"
           :value="`${group.slug} · ${roleLabel(group.role)}`"
           @click="goOrg(group)"

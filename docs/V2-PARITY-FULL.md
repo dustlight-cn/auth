@@ -1250,3 +1250,31 @@ drawer: 272×844, visibility visible, body locked
 另加了可复用脚本 `v2/web/scripts/mobile-check.cjs`：连本地 headless Edge 的调试端口，自动开抽屉、量宽度、逐路由检查溢出与异常，失败时退出码非零。
 
 回归：12 套件 239 项全绿。
+## 六十六、个人信息的「我的组织」补上组织图标（第六十七轮）
+
+### 现象
+
+个人信息页 →「你的组织」，每条组织只显示一个通用图标，看不到组织自己上传的图标。
+
+### 原因
+
+- `/v2/me` 返回的 `groups[].logo` 是对的（有图标时是 `/v2/groups/{gid}/logo`）
+- 但 Profile 页用的是 `<InfoRow icon="workspaces">`，写死了通用图标，压根没读 `logo`
+- 组织列表页（/organizations）早就读 `logo` 了，所以只有个人信息页缺
+
+### 修复
+
+1. `InfoRow` 增加 `avatar` / `initial` 两个可选属性：有 `avatar` 显示圆形图片，否则显示首字母色块，都没有才回退到 icon
+2. Profile 的组织行改为 `:avatar="group.logo || ''"` + `:initial="首字母"`
+
+### 验证
+
+用一个临时账号加入带图标的组织（Dustlight Cloud，gid 200051）：
+
+```
+GET /v2/me → groups[0].logo = "/v2/groups/200051/logo"
+页面：.info-row__logo img src=/v2/groups/200051/logo，naturalWidth > 0
+截图：组织行显示圆形图标 + 名称 + slug · 角色
+```
+
+没有上传图标的组织现在显示首字母色块（与组织列表页一致），不再是通用图标。

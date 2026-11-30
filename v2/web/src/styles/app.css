@@ -584,6 +584,22 @@ select.input { cursor: pointer; }
 .grid-cards { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .org-item { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3); margin: 0 calc(-1 * var(--sp-3)); border-radius: var(--radius-card); cursor: pointer; transition: background 0.12s; }
 .org-item:hover { background: var(--hover); }
+.info-row__logo {
+  width: var(--sp-8);
+  height: var(--sp-8);
+  flex: 0 0 var(--sp-8);
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-50);
+  color: var(--blue);
+  font-size: var(--font-16);
+  font-weight: var(--weight-medium);
+}
+.info-row__logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 .org-item__logo { width: var(--sp-8); height: var(--sp-8); flex: 0 0 var(--sp-8); border-radius: 50%; background: var(--blue-50); color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: var(--font-20); font-weight: var(--weight-medium); overflow: hidden; }
 
 .org-item__logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
