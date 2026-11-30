@@ -19,6 +19,11 @@ pub struct PatchSettingsRequest {
     pub site_name: Option<String>,
     pub allow_registration: Option<bool>,
     pub captcha_enabled: Option<bool>,
+    /// `builtin` or `recaptcha`.
+    pub captcha_mode: Option<String>,
+    pub recaptcha_site_key: Option<String>,
+    /// Empty string clears the stored secret and falls back to the deployment value.
+    pub recaptcha_secret: Option<String>,
     pub password_min_length: Option<i64>,
 }
 
@@ -111,6 +116,29 @@ pub async fn patch_settings(
     if let Some(enabled) = req.captcha_enabled {
         writes.push(("captcha_enabled", json!(enabled)));
     }
+    if let Some(mode) = req.captcha_mode.as_deref() {
+        let mode = mode.trim();
+        if mode != "builtin" && mode != "recaptcha" {
+            return Err(ApiError::input_invalid(
+                "captcha_mode must be builtin or recaptcha",
+            ));
+        }
+        writes.push(("captcha_mode", json!(mode)));
+    }
+    if let Some(key) = req.recaptcha_site_key.as_deref() {
+        let key = key.trim();
+        if key.chars().count() > 200 {
+            return Err(ApiError::input_invalid("recaptcha_site_key is too long"));
+        }
+        writes.push(("recaptcha_site_key", json!(key)));
+    }
+    if let Some(secret) = req.recaptcha_secret.as_deref() {
+        let secret = secret.trim();
+        if secret.chars().count() > 200 {
+            return Err(ApiError::input_invalid("recaptcha_secret is too long"));
+        }
+        writes.push(("recaptcha_secret", json!(secret)));
+    }
     if let Some(min) = req.password_min_length {
         if !(6..=72).contains(&min) {
             return Err(ApiError::input_invalid(
@@ -127,6 +155,15 @@ pub async fn patch_settings(
         Settings::store(&state.db, key, value, principal.user_id()).await?;
     }
     let updated = Settings::load(&state.db, &state.cfg).await;
+    // switching to reCAPTCHA without a usable key pair would lock everyone out of the forms
+    if updated.effective_captcha_mode(&state.cfg) == "recaptcha"
+        && (updated.effective_recaptcha_site_key(&state.cfg).trim().is_empty()
+            || updated.effective_recaptcha_secret(&state.cfg).trim().is_empty())
+    {
+        return Err(ApiError::input_invalid(
+            "reCAPTCHA needs both a site key and a secret before it can be enabled",
+        ));
+    }
     *state.settings.write().await = updated.clone();
     if let Some(actor) = principal.user_id() {
         let _ = repo::audit(

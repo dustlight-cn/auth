@@ -16,16 +16,63 @@ pub struct Settings {
     pub site_icon: Option<String>,
     pub allow_registration: bool,
     pub captcha_enabled: bool,
+    /// `builtin` or `recaptcha`; `None` falls back to the deployment configuration.
+    #[serde(default)]
+    pub captcha_mode: Option<String>,
+    /// Google reCAPTCHA site key shown in the console; `None` falls back to the configuration.
+    #[serde(default)]
+    pub recaptcha_site_key: Option<String>,
+    /// Google reCAPTCHA secret used by siteverify; write-only, never serialised.
+    #[serde(default, skip_serializing)]
+    pub recaptcha_secret: Option<String>,
+    /// Read-only convenience flag so the console can say "secret configured".
+    #[serde(default)]
+    pub recaptcha_secret_set: bool,
     pub password_min_length: i64,
 }
 
 impl Settings {
+    /// Captcha mode actually in use: a stored override wins over the deployment default.
+    pub fn effective_captcha_mode<'a>(&'a self, config: &'a Config) -> &'a str {
+        match self.captcha_mode.as_deref() {
+            Some("recaptcha") => "recaptcha",
+            Some("builtin") => "builtin",
+            _ => {
+                if config.captcha.mode == "recaptcha" {
+                    "recaptcha"
+                } else {
+                    "builtin"
+                }
+            }
+        }
+    }
+
+    /// reCAPTCHA site key actually in use.
+    pub fn effective_recaptcha_site_key<'a>(&'a self, config: &'a Config) -> &'a str {
+        self.recaptcha_site_key
+            .as_deref()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or(config.captcha.site_key.as_str())
+    }
+
+    /// reCAPTCHA secret actually in use.
+    pub fn effective_recaptcha_secret<'a>(&'a self, config: &'a Config) -> &'a str {
+        self.recaptcha_secret
+            .as_deref()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or(config.captcha.secret.as_str())
+    }
+
     pub fn from_config(config: &Config) -> Self {
         Self {
             site_name: "Dustlight Auth".to_string(),
             site_icon: None,
             allow_registration: config.rules.allow_registration,
             captcha_enabled: config.captcha.enabled,
+            captcha_mode: None,
+            recaptcha_site_key: None,
+            recaptcha_secret: None,
+            recaptcha_secret_set: false,
             password_min_length: 8,
         }
     }
@@ -61,6 +108,15 @@ impl Settings {
                         settings.captcha_enabled = v;
                     }
                 }
+                "captcha_mode" => {
+                    settings.captcha_mode = value.as_str().map(|v| v.to_string());
+                }
+                "recaptcha_site_key" => {
+                    settings.recaptcha_site_key = value.as_str().map(|v| v.to_string());
+                }
+                "recaptcha_secret" => {
+                    settings.recaptcha_secret = value.as_str().map(|v| v.to_string());
+                }
                 "password_min_length" => {
                     if let Some(v) = value.as_i64() {
                         settings.password_min_length = v;
@@ -69,6 +125,17 @@ impl Settings {
                 _ => {}
             }
         }
+        // the admin view shows the values actually in effect, not just the stored overrides
+        let effective_mode = settings.effective_captcha_mode(config).to_string();
+        let effective_site_key = settings.effective_recaptcha_site_key(config).to_string();
+        settings.captcha_mode = Some(effective_mode);
+        if !effective_site_key.trim().is_empty() {
+            settings.recaptcha_site_key = Some(effective_site_key);
+        }
+        settings.recaptcha_secret_set = settings
+            .recaptcha_secret
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty());
         settings
     }
 
@@ -97,6 +164,9 @@ pub const WRITABLE_KEYS: &[&str] = &[
     "site_name",
     "allow_registration",
     "captcha_enabled",
+    "captcha_mode",
+    "recaptcha_site_key",
+    "recaptcha_secret",
     "password_min_length",
 ];
 

@@ -13,13 +13,28 @@
           <span class="field__hint">{{ t("settings.passwordMinLengthHint") }}</span>
         </div>
 
-        <div class="setting-row">
-          <div class="grow">
-            <div class="info-row__label">{{ t("settings.captchaMode") }}</div>
-            <div class="info-row__value">{{ captchaModeLabel }}</div>
-          </div>
-          <span class="chip">{{ publicConfig.captcha_mode === "recaptcha" ? "reCAPTCHA" : "builtin" }}</span>
+        <div class="field">
+          <label class="field__label">{{ t("settings.captchaMode") }}</label>
+          <SegmentedControl v-model="form.captcha_mode" :items="captchaModeOptions" />
+          <span class="field__hint">{{ t("settings.captchaModeHint") }}</span>
         </div>
+        <template v-if="form.captcha_mode === 'recaptcha'">
+          <div class="field">
+            <label class="field__label">{{ t("settings.recaptchaSiteKey") }}</label>
+            <input v-model="form.recaptcha_site_key" class="input" autocomplete="off" spellcheck="false" placeholder="6Lc..." />
+          </div>
+          <div class="field">
+            <label class="field__label">{{ t("settings.recaptchaSecret") }}</label>
+            <input
+              v-model="form.recaptcha_secret"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="secretPlaceholder"
+            />
+            <span class="field__hint">{{ t("settings.recaptchaHint") }}</span>
+          </div>
+        </template>
         <div class="setting-row">
           <div class="grow">
             <div class="info-row__label">{{ t("settings.allowRegistration") }}</div>
@@ -33,6 +48,13 @@
             <div class="info-row__value">{{ t("settings.captchaHint") }}</div>
           </div>
           <q-toggle v-model="form.captcha_enabled" dense />
+        </div>
+        <div class="setting-row">
+          <div class="grow">
+            <div class="info-row__label">{{ t("settings.mailMode") }}</div>
+            <div class="info-row__value">{{ t("settings.mailModeHint") }}</div>
+          </div>
+          <span class="chip">{{ publicConfig.mail_mode === "smtp" ? "SMTP" : t("settings.mailModeLog") }}</span>
         </div>
       </div>
       <template #footer>
@@ -64,12 +86,17 @@ import { loadPublicConfig, publicConfig } from "../auth";
 import { t } from "../i18n";
 import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
+import SegmentedControl from "../components/SegmentedControl.vue";
 import { showError } from "../errors";
 
 interface Settings {
   site_name: string;
   allow_registration: boolean;
   captcha_enabled: boolean;
+  captcha_mode: string;
+  recaptcha_site_key: string;
+  recaptcha_secret: string;
+  recaptcha_secret_set: boolean;
   password_min_length: number;
 }
 
@@ -78,7 +105,16 @@ const busy = ref(false);
 const iconInput = ref<HTMLInputElement | null>(null);
 const iconVersion = ref(Date.now());
 const iconUrl = ref("");
-const form = reactive<Settings>({ site_name: "", allow_registration: true, captcha_enabled: false, password_min_length: 8 });
+const form = reactive<Settings>({
+  site_name: "",
+  allow_registration: true,
+  captcha_enabled: false,
+  captcha_mode: "builtin",
+  recaptcha_site_key: "",
+  recaptcha_secret: "",
+  recaptcha_secret_set: false,
+  password_min_length: 8,
+});
 const original = ref<Settings | null>(null);
 
 const dirty = computed(() => {
@@ -87,16 +123,20 @@ const dirty = computed(() => {
     form.site_name !== original.value.site_name ||
     form.allow_registration !== original.value.allow_registration ||
     form.captcha_enabled !== original.value.captcha_enabled ||
+    form.captcha_mode !== original.value.captcha_mode ||
+    form.recaptcha_site_key !== original.value.recaptcha_site_key ||
+    form.recaptcha_secret !== "" ||
     Number(form.password_min_length) !== Number(original.value.password_min_length)
   );
 });
 
-const captchaModeLabel = computed(() =>
-  publicConfig.captcha_mode === "recaptcha"
-    ? t("settings.captchaModeRecaptcha")
-    : publicConfig.captcha_mode === "builtin"
-      ? t("settings.captchaModeBuiltin")
-      : t("settings.captchaModeOff"),
+const captchaModeOptions = computed(() => [
+  { value: "builtin", label: t("settings.captchaModeBuiltin") },
+  { value: "recaptcha", label: "Google reCAPTCHA" },
+]);
+
+const secretPlaceholder = computed(() =>
+  form.recaptcha_secret_set ? t("settings.recaptchaSecretSet") : t("settings.recaptchaSecretEmpty"),
 );
 
 function reset() {
@@ -119,8 +159,11 @@ async function load() {
 async function save() {
   busy.value = true;
   try {
-    await patch("/v2/admin/settings", { ...form });
-    original.value = { ...form };
+    const payload: Record<string, unknown> = { ...form };
+    if (form.recaptcha_secret === "") delete payload.recaptcha_secret;
+    delete payload.recaptcha_secret_set;
+    await patch("/v2/admin/settings", payload);
+    await load();
     await loadPublicConfig();
     Notify.create({ type: "positive", message: t("msg.saved") });
   } catch (error) {

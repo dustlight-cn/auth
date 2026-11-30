@@ -67,22 +67,27 @@ fn render_svg(code: &str) -> String {
     svg
 }
 
-/// Which captcha the deployment wants: `builtin` (default) or `recaptcha`.
+/// Which captcha is in use: `off`, `builtin` or `recaptcha`. A stored setting wins over the
+/// deployment default so an administrator can switch without a restart.
 fn mode(state: &SharedState, settings: &crate::settings::Settings) -> &'static str {
     if !(state.cfg.captcha.enabled || settings.captcha_enabled) {
         return "off";
     }
-    match state.cfg.captcha.mode.as_str() {
+    match settings.effective_captcha_mode(&state.cfg) {
         "recaptcha" => "recaptcha",
         _ => "builtin",
     }
 }
 
 /// Ask Google whether the token from the widget is valid.
-async fn verify_recaptcha(state: &SharedState, token: &str) -> Result<()> {
-    let secret = state.cfg.captcha.secret.trim();
+async fn verify_recaptcha(
+    state: &SharedState,
+    settings: &crate::settings::Settings,
+    token: &str,
+) -> Result<()> {
+    let secret = settings.effective_recaptcha_secret(&state.cfg).trim();
     if secret.is_empty() {
-        tracing::warn!("captcha mode is recaptcha but AUTH_RECAPTCHA_SECRET is empty");
+        tracing::warn!("captcha mode is recaptcha but no reCAPTCHA secret is configured");
         return Err(ApiError::new(code::CAPTCHA_INVALID));
     }
     let http = reqwest::Client::new();
@@ -114,13 +119,14 @@ pub async fn public_config(State(state): State<SharedState>) -> Json<Value> {
     let captcha_enabled = captcha_mode != "off";
     Json(json!({
         "captcha_mode": captcha_mode,
-        "recaptcha_site_key": if captcha_mode == "recaptcha" { state.cfg.captcha.site_key.clone() } else { String::new() },
+        "recaptcha_site_key": if captcha_mode == "recaptcha" { settings.effective_recaptcha_site_key(&state.cfg).to_string() } else { String::new() },
         "site_name": settings.site_name,
         "site_icon": settings.site_icon.as_ref().map(|_| "/v2/site/icon".to_string()),
         "captcha_enabled": captcha_enabled,
         "allow_registration": settings.allow_registration,
         "password_min_length": settings.password_min_length,
         "password_pattern": state.cfg.rules.password,
+        "mail_mode": if state.cfg.mail.mode == "smtp" && !state.cfg.mail.smtp_host.trim().is_empty() { "smtp" } else { "log" },
     }))
 }
 
@@ -161,7 +167,7 @@ pub async fn verify(state: &SharedState, id: Option<&str>, answer: Option<&str>)
             let token = answer
                 .filter(|v| !v.trim().is_empty())
                 .ok_or_else(|| ApiError::new(code::CAPTCHA_INVALID))?;
-            return verify_recaptcha(state, token.trim()).await;
+            return verify_recaptcha(state, &settings, token.trim()).await;
         }
         _ => {}
     }

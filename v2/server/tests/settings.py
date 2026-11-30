@@ -102,6 +102,36 @@ try:
     call("PATCH", "/v2/admin/settings", body={"captcha_enabled": False}, token=token, expect=200)
     check(True, "captcha switch restored")
 
+    print("== reCAPTCHA settings ==")
+    call("PATCH", "/v2/admin/settings", body={"captcha_enabled": True}, token=token, expect=200)
+    _, snapshot = call("GET", "/v2/admin/settings", token=token, expect=200)
+    check(snapshot.get("captcha_mode") == "builtin", "captcha mode defaults to builtin")
+    check("recaptcha_secret" not in snapshot, "the reCAPTCHA secret is never returned")
+    call("PATCH", "/v2/admin/settings", body={"captcha_mode": "recaptcha"}, token=token, expect=400)
+    check(True, "switching to reCAPTCHA without keys is rejected")
+    call("PATCH", "/v2/admin/settings", body={"captcha_mode": "nope"}, token=token, expect=400)
+    check(True, "unknown captcha modes are rejected")
+    call("PATCH", "/v2/admin/settings", body={
+        "captcha_mode": "recaptcha",
+        "recaptcha_site_key": "6Lc-test-site-key",
+        "recaptcha_secret": "6Lc-test-secret",
+    }, token=token, expect=200)
+    _, config = call("GET", "/v2/auth/config", expect=200)
+    check(config.get("captcha_mode") == "recaptcha", "public config advertises reCAPTCHA")
+    check(config.get("recaptcha_site_key") == "6Lc-test-site-key", "public config exposes the site key")
+    _, snapshot = call("GET", "/v2/admin/settings", token=token, expect=200)
+    check(snapshot.get("recaptcha_secret_set") is True, "the admin view reports the stored secret")
+    check("recaptcha_secret" not in snapshot, "the admin view never returns the secret")
+    call("PATCH", "/v2/admin/settings", body={"captcha_mode": "builtin"}, token=token, expect=200)
+    call("PATCH", "/v2/admin/settings", body={
+        "recaptcha_site_key": "",
+        "recaptcha_secret": "",
+    }, token=token, expect=200)
+    call("PATCH", "/v2/admin/settings", body={"captcha_enabled": False}, token=token, expect=200)
+    _, config = call("GET", "/v2/auth/config", expect=200)
+    check(config.get("captcha_mode") == "off", "captcha is off again once disabled")
+    check(config.get("recaptcha_site_key") == "", "the site key is hidden while builtin is active")
+
     print("== validation ==")
     call("PATCH", "/v2/admin/settings", body={"password_min_length": 3}, token=token, expect=400)
     check(True, "out of range values are rejected")

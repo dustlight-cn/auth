@@ -443,7 +443,43 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "site_name": {
+                    "type": "string",
+                    "description": "1–64 个字符的站点名称"
+                  },
+                  "allow_registration": {
+                    "type": "boolean",
+                    "description": "是否允许自助注册"
+                  },
+                  "captcha_enabled": {
+                    "type": "boolean",
+                    "description": "是否要求验证码"
+                  },
+                  "captcha_mode": {
+                    "type": "string",
+                    "enum": [
+                      "builtin",
+                      "recaptcha"
+                    ],
+                    "description": "验证码形式；切换为 reCAPTCHA 前必须先配置站点密钥与私钥"
+                  },
+                  "recaptcha_site_key": {
+                    "type": "string",
+                    "description": "Google reCAPTCHA 站点密钥（可公开）"
+                  },
+                  "recaptcha_secret": {
+                    "type": "string",
+                    "description": "Google reCAPTCHA 私钥；传空字符串清除，之后回退到部署配置"
+                  },
+                  "password_min_length": {
+                    "type": "integer",
+                    "minimum": 6,
+                    "maximum": 72,
+                    "description": "新密码最小长度"
+                  }
+                }
               }
             }
           },
@@ -470,7 +506,8 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "description": " 返回的 captcha_mode 为当前生效值，recaptcha_secret 永不下发，用 recaptcha_secret_set 表示是否已配置。"
       }
     },
     "/v2/admin/site-icon": {

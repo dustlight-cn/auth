@@ -1140,3 +1140,23 @@ WARN dev code exposure is enabled on this instance; keep AUTH_S3_PREFIX separate
 | `auth-cert-check` | 每日 06:41 |
 
 验证：`kubectl get cronjob -o custom-columns=NAME:.metadata.name,SCHEDULE:.spec.schedule,TZ:.spec.timeZone` 七个任务全部显示 `Asia/Shanghai`。
+## 六十二、验证码与邮件的可配置化（第六十三轮）
+
+### 验证码
+
+以前验证码形式只能通过环境变量 `AUTH_CAPTCHA_MODE` 决定，改一次要重新发版。现在改为"数据库设置优先、环境变量兜底"：
+
+- `GET /v2/admin/settings` 返回当前生效的 `captcha_mode`、`recaptcha_site_key`、`recaptcha_secret_set`（私钥永不下发）
+- `PATCH /v2/admin/settings` 可写 `captcha_mode`、`recaptcha_site_key`、`recaptcha_secret`
+- 切到 `recaptcha` 但缺站点密钥或私钥时直接 400，避免把登录页锁死
+- 控制台「平台设置 → 验证码形式」可在内置图形验证码与 Google reCAPTCHA 之间切换，保存即生效
+
+现状：生产仍是 `builtin`，因为 v1 的 Google 密钥绑定在 `accounts.dustlight.cn` 上，`auth.dustlight.cn` 无法复用。需要在 Google reCAPTCHA 控制台为该域名新建 v2 密钥，填入即可启用。
+
+### 邮件
+
+`mail_mode` 现在也会出现在公开配置里，控制台「平台设置」显示当前是"仅写日志"还是 `SMTP`。
+
+邮箱验证码（`POST /v2/auth/email/code`）与邮箱找回密码（`POST /v2/auth/password/email/code`）逻辑完整，验证码 10 分钟有效、单次使用、错误次数受限；但生产 `AUTH_MAIL_MODE=log`，验证码只写进服务端日志，用户收不到邮件。配置 SMTP 后即可真正投递。
+
+回归：12 套件 228 项全绿（settings 从 16 项增加到 26 项）。
