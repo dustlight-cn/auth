@@ -55,6 +55,42 @@ function classify(status: number, code: number): ErrorKind {
   return "unknown";
 }
 
+/// Base URL of the API. A static deployment sets it in `config.js`:
+///   window.__AUTH_CONFIG__ = { apiBase: "https://auth.dustlight.cn" };
+/// When empty the console talks to the origin it was served from (the default, same-origin
+/// deployment behind nginx).
+const runtimeConfig = (globalThis as { __AUTH_CONFIG__?: { apiBase?: string } }).__AUTH_CONFIG__ ?? {};
+export const apiBase: string =
+  typeof runtimeConfig.apiBase === "string" && runtimeConfig.apiBase.trim() !== ""
+    ? runtimeConfig.apiBase.replace(/\/+$/, "")
+    : "";
+
+/// Turn a media path returned by the API (`/v2/users/0/avatar`) into a URL the browser can
+/// load. Same-origin deployments return it unchanged; a static deployment prefixes its API base.
+export function asset(path?: string | null): string {
+  if (!path) return "";
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  return `${apiBase}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+const MEDIA_KEYS = new Set(["avatar", "logo", "site_icon"]);
+
+function normalizeMedia(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeMedia);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      const item = record[key];
+      if (MEDIA_KEYS.has(key) && typeof item === "string") {
+        record[key] = asset(item);
+      } else if (item && typeof item === "object") {
+        record[key] = normalizeMedia(item);
+      }
+    }
+  }
+  return value;
+}
+
 let token: string | null = null;
 let refreshToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
@@ -102,7 +138,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    return await fetch(path, { ...init, signal: controller.signal });
+    return await fetch(`${apiBase}${path}`, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -197,7 +233,7 @@ async function unwrap<T>(response: Response): Promise<T> {
           };
     throw new ApiError(classify(response.status, body.code), response.status, body, requestId);
   }
-  return (parseBody(text) ?? null) as T;
+  return normalizeMedia(parseBody(text) ?? null) as T;
 }
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {

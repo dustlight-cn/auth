@@ -1,11 +1,16 @@
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHashHistory, createWebHistory } from "vue-router";
 import { isSignedIn } from "./auth";
 import { ApiError } from "./api";
 import { showError } from "./errors";
 import MainLayout from "./layouts/MainLayout.vue";
 
+// A static deployment (CDN / object storage) cannot rewrite unknown paths to index.html, so it
+// opts into the hash router from `config.js`; the same-origin nginx deployment uses history.
+const runtimeConfig = (globalThis as { __AUTH_CONFIG__?: { router?: string } }).__AUTH_CONFIG__ ?? {};
+const history = runtimeConfig.router === "hash" ? createWebHashHistory() : createWebHistory();
+
 export const router = createRouter({
-  history: createWebHistory(),
+  history,
   routes: [
     { path: "/login", name: "login", component: () => import("./pages/Login.vue") },
     { path: "/register", name: "register", component: () => import("./pages/Register.vue") },

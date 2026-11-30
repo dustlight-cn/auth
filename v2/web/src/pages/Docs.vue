@@ -5,7 +5,7 @@
         <q-icon name="search" size="18px" />
         <input v-model="query" class="search__input" :placeholder="t('docs.search')" />
       </div>
-      <a class="btn btn--secondary" href="/v2/openapi.json" target="_blank" rel="noopener">OpenAPI JSON</a>
+      <a class="btn btn--secondary" :href="`${apiBase}/v2/openapi.json`" target="_blank" rel="noopener">OpenAPI JSON</a>
     </template>
 
     <div v-if="loading" class="card row justify-center q-pa-lg"><q-spinner color="primary" size="26px" /></div>
@@ -65,6 +65,7 @@ import AppPage from "../components/AppPage.vue";
 import SectionCard from "../components/SectionCard.vue";
 import EmptyState from "../components/EmptyState.vue";
 import { showError } from "../errors";
+import { apiBase } from "../api";
 
 interface Operation {
   key: string;
@@ -186,7 +187,7 @@ function copyCurl(curl: string) {
 
 onMounted(async () => {
   try {
-    spec.value = await (await fetch("/v2/openapi.json")).json();
+    spec.value = await (await fetch(`${apiBase}/v2/openapi.json`)).json();
   } catch (error) {
     showError(error);
   } finally {
