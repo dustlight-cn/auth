@@ -51,6 +51,7 @@
               <q-menu anchor="bottom right" self="top right">
                 <q-list class="menu">
                   <q-item clickable @click="openEdit(app)"><q-item-section>{{ t("common.edit") }}</q-item-section></q-item>
+                  <q-item v-if="ownerOptions.length > 1" clickable @click="openMove(app)"><q-item-section>{{ t("apps.moveAction") }}</q-item-section></q-item>
                   <q-item clickable @click="openGrants(app)"><q-item-section>{{ t("apps.grants") }}</q-item-section></q-item>
                   <q-item v-if="!app.is_public" clickable @click="rotate(app)"><q-item-section>{{ t("apps.rotateSecret") }}</q-item-section></q-item>
                   <q-separator class="q-my-xs" />
@@ -259,6 +260,37 @@
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="moveDialog">
+      <q-card class="dialog">
+        <div class="card__head">
+          <div class="grow">
+            <div class="card__title">{{ t("apps.moveTitle") }}</div>
+            <div class="card__desc">{{ movingApp?.name }}</div>
+          </div>
+        </div>
+        <div class="card__body form">
+          <div class="field">
+            <label class="field__label">{{ t("apps.owner") }}</label>
+            <q-select
+              v-model="moveTarget"
+              :options="moveTargets"
+              option-value="value"
+              option-label="label"
+              emit-value
+              map-options
+              dense
+              outlined
+            />
+            <span class="field__hint">{{ t("apps.moveHint") }}</span>
+          </div>
+        </div>
+        <div class="card__foot">
+          <button class="btn btn--ghost" @click="moveDialog = false">{{ t("common.cancel") }}</button>
+          <button class="btn btn--primary" :disabled="moving || !moveTarget" @click="confirmMove">{{ t("apps.moveConfirm") }}</button>
+        </div>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="secretDialog">
       <q-card class="dialog--wide">
         <div class="card__head">
@@ -350,6 +382,10 @@ const busy = ref(false);
 const createDialog = ref(false);
 const editDialog = ref(false);
 const secretDialog = ref(false);
+const moveDialog = ref(false);
+const movingApp = ref<AppItem | null>(null);
+const moveTarget = ref("");
+const moving = ref(false);
 const grantsDialog = ref(false);
 const editing = ref<AppItem | null>(null);
 const grants = ref<Array<{ user: { uid: string; username: string; display_name: string }; scopes: string[] }>>([]);
@@ -437,6 +473,34 @@ const ownerOptions = computed(() => {
 
 function currentOwnerGroup(app: AppItem): string {
   return app.owner.type === "group" && app.owner.id ? String(app.owner.id) : "0";
+}
+
+const moveTargets = computed(() => {
+  const current = movingApp.value ? currentOwnerGroup(movingApp.value) : null;
+  return ownerOptions.value.filter((option) => option.value !== current);
+});
+
+function openMove(app: AppItem) {
+  movingApp.value = app;
+  const first = moveTargets.value.find((option) => option.value !== "0") ?? moveTargets.value[0];
+  moveTarget.value = first?.value ?? "";
+  moveDialog.value = true;
+}
+
+async function confirmMove() {
+  if (!movingApp.value || !moveTarget.value) return;
+  moving.value = true;
+  try {
+    const target = moveTarget.value;
+    await patch(`/v2/apps/${movingApp.value.aid}`, { group_id: target });
+    moveDialog.value = false;
+    Notify.create({ type: "positive", message: t("msg.saved") });
+    router.push(target === "0" ? "/apps" : `/organizations/${target}/apps`);
+  } catch (error) {
+    showError(error);
+  } finally {
+    moving.value = false;
+  }
 }
 
 function openEdit(app: AppItem) {
