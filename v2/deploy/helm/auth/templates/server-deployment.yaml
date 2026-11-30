@@ -88,6 +88,24 @@ spec:
             - name: AUTH_SMTP_PASSWORD
               valueFrom: {secretKeyRef: {name: {{ .Values.server.mail.existingSecret }}, key: smtp-password}}
             {{- end }}
+            - name: AUTH_SMS_ENABLED
+              value: {{ .Values.server.sms.enabled | quote }}
+            - name: AUTH_SMS_APP_ID
+              value: {{ .Values.server.sms.appId | quote }}
+            - name: AUTH_SMS_SIGN
+              value: {{ .Values.server.sms.sign | quote }}
+            - name: AUTH_SMS_REGION
+              value: {{ .Values.server.sms.region | quote }}
+            - name: AUTH_SMS_TEMPLATE_VERIFY
+              value: {{ .Values.server.sms.templateVerify | quote }}
+            - name: AUTH_SMS_TEMPLATE_RESET
+              value: {{ .Values.server.sms.templateReset | quote }}
+            {{- if .Values.server.sms.existingSecret }}
+            - name: AUTH_SMS_SECRET_ID
+              valueFrom: {secretKeyRef: {name: {{ .Values.server.sms.existingSecret }}, key: secret-id}}
+            - name: AUTH_SMS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.server.sms.existingSecret }}, key: secret-key}}
+            {{- end }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

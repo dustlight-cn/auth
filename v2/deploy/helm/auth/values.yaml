@@ -52,6 +52,15 @@ server:
     smtpUsername: ""
     # -- Secret with smtp-password
     existingSecret: ""
+  sms:
+    enabled: false
+    # -- Secret with secret-id and secret-key (Tencent Cloud)
+    existingSecret: ""
+    appId: ""
+    sign: ""
+    region: ap-guangzhou
+    templateVerify: ""
+    templateReset: ""
   extraEnv: []
 
 web:

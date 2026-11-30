@@ -1190,3 +1190,30 @@ POST  /v2/auth/password/forgot -> 200 {"sent": true}
 注意：v1 依赖 Spring 默认端口 25（明文），v2 改用 465 隐式 TLS，连接与投递均验证通过。
 
 回归：12 套件 239 项全绿（settings 26 → 37 项）。
+## 六十四、短信通道接上 v1 凭据，但被腾讯云拦住（第六十五轮）
+
+按 v1 `auth-service-config-auth-service` 里的凭据给 v2 配上短信：
+
+```
+secret-id / secret-key  取自 ConfigMap（与 COS 同一对密钥）
+appId                   1400370505
+sign                    光与尘
+templates               724575（验证）/ 1097917（找回密码）
+region                  ap-guangzhou
+```
+
+配置方式：Secret `tencent-sms` + Helm values `server.sms.*`，生产已滚动更新，`AUTH_SMS_ENABLED=true`。
+
+用 TC3 签名直接调腾讯云接口验证：
+
+```
+DescribeSmsSignList   -> FailedOperation.NotEnterpriseCertification（账号未完成企业认证）
+DescribeSmsTemplateList -> 同上
+SendSms               -> FailedOperation.SignatureIncorrectOrUnapproved（签名未通过审核）
+```
+
+结论：**密钥本身有效**（签名计算正确，腾讯云已通过鉴权），但该腾讯云账号的短信签名"光与尘"状态不是"已通过"，且账号主体不是企业认证类型，所以发不出短信。
+
+这不是代码问题，需要腾讯云控制台处理：完成企业认证并重新提交签名"光与尘"，审核通过后无需改代码即可发送。
+
+在签名可用前，生产把短信开关保持开启也无实际发送；手机号相关流程（绑定/验证/找回）在没有任何用户绑定手机号的情况下不受影响。
