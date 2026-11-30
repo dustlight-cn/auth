@@ -1323,3 +1323,43 @@ GET https://api.dustlight.cn/oauth/authorize?...（无 Bearer）
 ```
 
 回归：12 套件 239 项全绿。
+## 六十八、Rancher OIDC 登录失败：issuer 与 v1 路径（第六十九轮）
+
+### 现象
+
+Rancher 走 OIDC 登录，授权后回到 Rancher 回调页报「登录时发生错误，请重试」。
+
+### 根因
+
+Rancher 是按 v1 的发现文档配置的，`issuer` 为 `https://api.dustlight.cn`（v1 按请求域名推导 issuer），
+token / userinfo 端点也是 v1 路径 `/v1/oauth/token`、`/v1/userinfo`、`/v1/jwk`。
+
+v2 上线时 issuer 固定成 `https://auth.dustlight.cn`，于是：
+
+- id_token 的 `iss` 是 `https://auth.dustlight.cn`
+- Rancher 校验 `iss` 与配置不符 → 直接拒绝，页面只显示通用错误
+
+### 修复
+
+1. `AUTH_PUBLIC_URL` / `OIDC_ISSUER` 改为 `https://api.dustlight.cn`（Helm `server.publicURL`）
+   - 发现文档与 id_token 的 `iss` 都变成 `https://api.dustlight.cn`
+   - API 令牌是不透明字符串（Redis），改 issuer 不会让现有会话失效
+2. 增加 v1 兼容路径：
+   - `POST /v1/oauth/token`
+   - `GET|POST /v1/userinfo`
+   - `GET /v1/jwk`
+
+### 验证（用真实的 Rancher client，confidential）
+
+```
+授权 -> /verify-auth?code=...&state=...
+POST /v1/oauth/token（Basic auth）-> 200
+id_token: iss=https://api.dustlight.cn aud=1070cb5912430000 azp=... nonce=n-abc123
+          email=... email_verified=true name=... sub=...
+GET /v1/userinfo（Bearer）-> 200，含 email
+发现文档 issuer=https://api.dustlight.cn
+```
+
+注意：诊断过程中轮换了 Rancher 应用的 client secret，Rancher 侧必须同步更新，否则会在 token 交换阶段失败（`invalid_client`）。
+
+回归：12 套件 239 项全绿。

@@ -195,6 +195,8 @@ pub fn router(state: SharedState) -> Router {
             get(crate::oauth::authorize_get).post(crate::oauth::authorize_post),
         )
         .route("/oauth/token", post(crate::oauth::token_endpoint))
+        // v1 clients (Rancher among them) were configured with these paths; keep them working.
+        .route("/v1/oauth/token", post(crate::oauth::token_endpoint))
         .route("/oauth/logout", get(crate::oauth::end_session))
         .route("/oauth/revoke", post(crate::oauth::revoke))
         .route("/oauth/introspect", post(crate::oauth::introspect))
@@ -202,7 +204,12 @@ pub fn router(state: SharedState) -> Router {
             "/userinfo",
             get(crate::oauth::userinfo).post(crate::oauth::userinfo),
         )
+        .route(
+            "/v1/userinfo",
+            get(crate::oauth::userinfo).post(crate::oauth::userinfo),
+        )
         .route("/jwks", get(crate::oauth::jwks))
+        .route("/v1/jwk", get(crate::oauth::jwks))
         .route(
             "/.well-known/openid-configuration",
             get(crate::oauth::discovery),
