@@ -132,7 +132,10 @@ pub async fn id_token(
 ) -> Result<String> {
     let mut claims = Map::new();
     claims.insert("iss".into(), json!(issuer));
-    claims.insert("sub".into(), json!(user.id.to_string()));
+    // OIDC Core 5.3.2: the subject in the id_token must match the one in userinfo. v1 used the
+    // numeric id here and the username in userinfo; clients such as OneDev reject that, so both
+    // now carry the username (Rancher already maps its principals from the userinfo subject).
+    claims.insert("sub".into(), json!(user.username));
     claims.insert("aud".into(), json!(record.client_id));
     claims.insert("iat".into(), json!(Utc::now().timestamp()));
     claims.insert(

@@ -209,7 +209,7 @@ def main():
     check("id_token" in tokens, "id_token issued for openid scope")
 
     claims = json.loads(base64.urlsafe_b64decode(tokens["id_token"].split(".")[1] + "=="))
-    check(claims["sub"] == str(uid), "id_token sub is the user id")
+    check(claims["sub"] == username, "id_token sub is the username (matches userinfo)")
     check(claims["aud"] == client_id, "id_token aud is the client id")
 
     info = jget("/userinfo", token=access)

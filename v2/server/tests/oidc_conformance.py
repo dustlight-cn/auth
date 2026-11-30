@@ -220,7 +220,7 @@ def main():
     check(claims["iss"] == config["issuer"], "iss matches the discovery issuer")
     check(claims["aud"] == public_app["client_id"], "aud is the client id")
     check(claims["azp"] == public_app["client_id"], "azp is the client id")
-    check(claims["sub"].isdigit(), "sub is the user id")
+    check(claims["sub"] == "root", "sub is the username (matches userinfo)")
     check(claims["nonce"] == "n-" + str(suffix), "nonce echoed")
     check(isinstance(claims.get("auth_time"), int), "auth_time present")
     check(claims["at_hash"] == left_half(tokens["access_token"]), "at_hash matches the access token")

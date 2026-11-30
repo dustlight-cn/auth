@@ -1517,3 +1517,36 @@ B 一跳登录页，A 也被共享的 localStorage 清空，看起来就是"整�
 - 如果最终仍是网络错误，只提示网络问题，**不再清空登录态**
 - 服务端在拒绝 refresh token 时输出 `WARN refresh token rejected client_id=... token=...`，
   以后再出现登出，可以直接从日志定位是哪个 client、哪个 token 被拒
+## 七十二、OneDev 报「ID 令牌中的 sub 与用户信息中的 sub 不一致」（第七十三轮）
+
+### 原因
+
+这是我上一轮为兼容 Rancher 改出来的不一致：
+
+- v1：id_token 的 `sub` 是数字 uid，userinfo 的 `sub` 是用户名
+- 上一轮为了 Rancher 的 `genericoidc_user://hansin` 映射，只把 **userinfo** 改成了用户名，id_token 仍是数字 uid
+- OneDev 按 OIDC Core 5.3.2 校验 `id_token.sub == userinfo.sub`，于是拒绝登录
+
+### 修复
+
+**两个地方的 `sub` 统一为用户名**：
+
+- `id_token`：`sub = username`
+- `userinfo`：`sub = username`（保持不变）
+
+Rancher 用 userinfo 映射 principal，不受影响；OneDev 等严格客户端也能通过。
+用户名在本系统不可修改，满足 OIDC 对 subject 稳定性的要求。
+
+### 验证
+
+用真实的 confidential client 走完整流程：
+
+```
+id_token.sub = sub092356
+userinfo.sub = sub092356
+match: True
+```
+
+（OneDev 的 client：`112eb03369430000`，redirect `https://onedev.nie.dustlight.cn/~sso/callback/Dustlight`，scope `openid profile email`）
+
+回归：13 套件 251 项全绿。
