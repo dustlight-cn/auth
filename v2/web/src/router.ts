@@ -6,11 +6,12 @@ import MainLayout from "./layouts/MainLayout.vue";
 
 // A static deployment (CDN / object storage) cannot rewrite unknown paths to index.html, so it
 // opts into the hash router from `config.js`; the same-origin nginx deployment uses history.
-const runtimeConfig = (globalThis as { __AUTH_CONFIG__?: { router?: string } }).__AUTH_CONFIG__ ?? {};
-const history = runtimeConfig.router === "hash" ? createWebHashHistory() : createWebHistory();
-
-export const router = createRouter({
-  history,
+// Call this after `loadRuntimeConfig()`.
+export function createAppRouter() {
+  const runtimeConfig = (globalThis as { __AUTH_CONFIG__?: { router?: string } }).__AUTH_CONFIG__ ?? {};
+  const history = runtimeConfig.router === "hash" ? createWebHashHistory() : createWebHistory();
+  const router = createRouter({
+    history,
   routes: [
     { path: "/login", name: "login", component: () => import("./pages/Login.vue") },
     { path: "/register", name: "register", component: () => import("./pages/Register.vue") },
@@ -35,23 +36,26 @@ export const router = createRouter({
       ],
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
-  ],
-});
+    ],
+  });
 
-// A lazy route chunk can fail to load (offline, deploy while the tab was open). Tell the user
-// instead of leaving the click doing nothing.
-router.onError((error) => {
+  // A lazy route chunk can fail to load (offline, deploy while the tab was open). Tell the user
+  // instead of leaving the click doing nothing.
+  router.onError((error) => {
   console.error("navigation failed", error);
   showError(new ApiError("network", 0, { code: -1, message: "navigation failed" }));
 });
 
-router.beforeEach((to) => {
-  const publicPages = ["login", "register", "forgot-password", "reset-password"];
-  if (!publicPages.includes(String(to.name)) && !isSignedIn()) {
-    return { name: "login", query: { redirect: to.fullPath } };
-  }
-  if (publicPages.includes(String(to.name)) && isSignedIn()) {
-    return { name: "profile" };
-  }
-  return true;
-});
+  router.beforeEach((to) => {
+    const publicPages = ["login", "register", "forgot-password", "reset-password"];
+    if (!publicPages.includes(String(to.name)) && !isSignedIn()) {
+      return { name: "login", query: { redirect: to.fullPath } };
+    }
+    if (publicPages.includes(String(to.name)) && isSignedIn()) {
+      return { name: "profile" };
+    }
+    return true;
+  });
+
+  return router;
+}

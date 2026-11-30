@@ -25,6 +25,7 @@ spec:
       stabilizationWindowSeconds: 30
       policies: [{type: Percent, value: 100, periodSeconds: 30}]
 ---
+{{- if .Values.web.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -39,4 +40,5 @@ spec:
       resource:
         name: cpu
         target: {type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}}
+{{- end }}
 {{- end }}

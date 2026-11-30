@@ -4,16 +4,23 @@ import "@quasar/extras/material-icons/material-icons.css";
 import "quasar/dist/quasar.prod.css";
 import "./styles/app.css";
 import App from "./App.vue";
-import { router } from "./router";
+import { createAppRouter } from "./router";
+import { loadRuntimeConfig } from "./config";
 import { i18n } from "./i18n";
 import { restoreSession, signOut } from "./auth";
-import { onUnauthorized } from "./api";
+import { onUnauthorized, setApiBase } from "./api";
 import { showError } from "./errors";
 
-// restore the persisted session before the router guard runs
-restoreSession();
-
 const app = createApp(App);
+
+// Static deployments point at a remote API and may prefer hash routing; load that first so the
+// first request and the router both see it.
+async function boot() {
+  const runtime = await loadRuntimeConfig();
+  setApiBase(runtime.apiBase ?? "");
+  // restore the persisted session before the router guard runs
+  restoreSession();
+  const router = createAppRouter();
 
 // One place decides what happens when the credentials stop working: clear the session and send
 // the user to the sign-in page with a reason, instead of leaving broken screens around.
@@ -36,8 +43,11 @@ window.addEventListener("unhandledrejection", (event) => {
   showError(event.reason);
 });
 
-app
-  .use(Quasar, { plugins: { Notify, Dialog }, config: { notify: { position: "top", timeout: 2500 } } })
-  .use(router)
-  .use(i18n)
-  .mount("#app");
+  app
+    .use(Quasar, { plugins: { Notify, Dialog }, config: { notify: { position: "top", timeout: 2500 } } })
+    .use(router)
+    .use(i18n)
+    .mount("#app");
+}
+
+void boot();

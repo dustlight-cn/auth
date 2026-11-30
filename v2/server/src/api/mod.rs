@@ -122,6 +122,26 @@ impl FromRequest<SharedState> for Params {
     }
 }
 
+
+/// `GET /`, `/login`, `/register`, `/forgot-password`, `/reset-password` -- the console used to
+/// live on this origin. When `AUTH_CONSOLE_URL` points at a static deployment, redirect there
+/// so old bookmarks and links from other apps keep working.
+async fn console_redirect(
+    axum::extract::State(state): axum::extract::State<SharedState>,
+    uri: axum::http::Uri,
+) -> axum::response::Response {
+    let base = state.cfg.server.console_url.trim_end_matches('/');
+    if base.is_empty() {
+        return (axum::http::StatusCode::NOT_FOUND, "not found").into_response();
+    }
+    let path = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    (
+        axum::http::StatusCode::FOUND,
+        [(header::LOCATION, format!("{base}{path}"))],
+    )
+        .into_response()
+}
+
 async fn method_not_allowed() -> impl IntoResponse {
     ApiError::method_not_allowed()
 }
@@ -273,6 +293,11 @@ pub fn router(state: SharedState) -> Router {
             "/v2/apps/by-client-id/{client_id}",
             get(apps::app_by_client_id),
         )
+        .route("/", get(console_redirect))
+        .route("/login", get(console_redirect))
+        .route("/register", get(console_redirect))
+        .route("/forgot-password", get(console_redirect))
+        .route("/reset-password", get(console_redirect))
         .route("/v2/site/icon", get(settings::get_site_icon))
         .route(
             "/v2/admin/site-icon",

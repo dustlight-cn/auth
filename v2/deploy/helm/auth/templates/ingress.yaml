@@ -18,10 +18,17 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
+          {{- with .Values.ingress.acmeService }}
+          - {path: /.well-known/acme-challenge, pathType: Prefix, backend: {service: {name: {{ . }}, port: {name: http}}}}
+          {{- end }}
           - {path: /v2, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
           - {path: /oauth, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
           - {path: /jwks, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
           - {path: /userinfo, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
           - {path: /.well-known, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          {{- if .Values.ingress.serveWeb }}
           - {path: /, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-web, port: {name: http}}}}
+          {{- else }}
+          - {path: /, pathType: Prefix, backend: {service: {name: {{ include "auth.fullname" . }}-server, port: {name: http}}}}
+          {{- end }}
 {{- end }}

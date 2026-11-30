@@ -59,18 +59,23 @@ function classify(status: number, code: number): ErrorKind {
 ///   window.__AUTH_CONFIG__ = { apiBase: "https://auth.dustlight.cn" };
 /// When empty the console talks to the origin it was served from (the default, same-origin
 /// deployment behind nginx).
-const runtimeConfig = (globalThis as { __AUTH_CONFIG__?: { apiBase?: string } }).__AUTH_CONFIG__ ?? {};
-export const apiBase: string =
-  typeof runtimeConfig.apiBase === "string" && runtimeConfig.apiBase.trim() !== ""
-    ? runtimeConfig.apiBase.replace(/\/+$/, "")
-    : "";
+let apiBase = "";
+
+/// Set once at start-up from `config.js` (static deployments) or left empty (same origin).
+export function setApiBase(value: string) {
+  apiBase = typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
+}
+
+export function getApiBase(): string {
+  return apiBase;
+}
 
 /// Turn a media path returned by the API (`/v2/users/0/avatar`) into a URL the browser can
 /// load. Same-origin deployments return it unchanged; a static deployment prefixes its API base.
 export function asset(path?: string | null): string {
   if (!path) return "";
   if (/^(https?:|data:|blob:)/i.test(path)) return path;
-  return `${apiBase}${path.startsWith("/") ? path : `/${path}`}`;
+  return `${getApiBase()}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 const MEDIA_KEYS = new Set(["avatar", "logo", "site_icon"]);
@@ -138,7 +143,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    return await fetch(`${apiBase}${path}`, { ...init, signal: controller.signal });
+    return await fetch(`${getApiBase()}${path}`, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }

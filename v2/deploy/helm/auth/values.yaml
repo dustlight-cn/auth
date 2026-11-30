@@ -43,6 +43,7 @@ server:
       pathStyle: false
       # -- Secret with access-key and secret-key
       existingSecret: ""
+  consoleUrl: ""
   mail:
     mode: log
     from: "Dustlight <noreply@example.com>"
@@ -64,6 +65,8 @@ server:
   extraEnv: []
 
 web:
+  # -- deploy the console container; disable it when the console is served from a CDN
+  enabled: true
   replicaCount: 2
   image:
     repository: auth/web
@@ -116,6 +119,10 @@ redis:
 ingress:
   enabled: false
   className: nginx
+  # -- route `/` to the console container; false keeps only the API on this host
+  serveWeb: true
+  # -- service answering /.well-known/acme-challenge (lego); empty disables the path
+  acmeService: ""
   host: auth.example.com
   annotations: {}
   tls:

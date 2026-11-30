@@ -70,3 +70,61 @@ GET https://accounts.dustlight.cn/console-v2/config.js
 5. 验证：控制台登录、OAuth 授权、头像/图标、API 文档页
 
 同域 nginx 部署仍然可用（不传 `apiBase` 即可），这套改动对现有部署没有行为变化。
+## 生产拓扑（2026-11-30 切换后）
+
+| 域名 | 现在指向 | 说明 |
+| --- | --- | --- |
+| `accounts.dustlight.cn` | 腾讯 CDN → COS 桶 `auth-1251585190`（根路径） | 控制台静态站，替换了 v1 的 auth-ui |
+| `api.dustlight.cn` | Ingress → `auth-v2-auth-server` | v2 API，替换了 v1 服务 |
+| `auth.dustlight.cn` | Ingress → `auth-v2-auth-server` | 只保留 API；`/login` 等旧路径 302 到控制台 |
+
+控制台的 `config.js`：
+
+```js
+window.__AUTH_CONFIG__ = { apiBase: "https://api.dustlight.cn" };
+```
+
+静态部署用 history 路由（CDN 已把 404 回源到 `index.html`，深层链接可用）。
+
+## 实施要点
+
+- 服务端新增 `AUTH_CONSOLE_URL`，`GET /`、`/login`、`/register`、`/forgot-password`、`/reset-password` 会 302 到控制台，保留旧书签
+- Helm 新增 `web.enabled`、`ingress.serveWeb`、`ingress.acmeService`、`server.consoleUrl`
+  - `web.enabled=false` 时不再部署控制台容器与对应的 Service/HPA
+  - `ingress.serveWeb=false` 时 `/` 直接指向 API
+- 前端改为**启动时加载** `config.js`（`src/config.ts`），不再依赖 `<script>` 顺序；`apiBase` 在运行时注入
+- 媒体 URL（头像、组织/应用图标、站点图标）统一经过 `asset()` 前缀，静态部署下指向 API 域名
+
+## 切换步骤（已执行）
+
+```bash
+# 1. 控制台发布到 CDN 根路径
+AUTH_S3_ACCESS_KEY=... AUTH_S3_SECRET_KEY=... \
+  python3 v2/tools/upload_console.py dist "" https://api.dustlight.cn
+
+# 2. api.dustlight.cn 的 Ingress 后端改为 v2
+kubectl -n dustlight patch ingress auth-service-auth-service --type merge -p '...'
+
+# 3. 通过 Helm 让 auth.dustlight.cn 只留 API，并移除控制台容器
+helm upgrade auth-v2 ... --set web.enabled=false --set ingress.serveWeb=false \
+  --set server.consoleUrl=https://accounts.dustlight.cn --set ingress.acmeService=lego-auth
+
+# 4. 清理 CDN 上 /login 的旧缓存
+#    （用腾讯云 CDN PurgeUrlsCache 接口，或控制台刷新）
+```
+
+## 验证结果
+
+```
+https://auth.dustlight.cn/readyz          200
+https://auth.dustlight.cn/v2/auth/config 200
+https://api.dustlight.cn/readyz          200
+https://accounts.dustlight.cn/login      200（v2 控制台）
+https://auth.dustlight.cn/login         302 -> https://accounts.dustlight.cn/login
+浏览器：真实账号在 accounts 域登录成功，/ 个人信息页渲染，站点图标来自 api 域且加载成功，0 异常
+```
+
+## 回滚
+
+- `api.dustlight.cn`：把 Ingress 后端改回 `auth-service-auth-service:80`（v1 服务仍在运行，未删）
+- 控制台：把 `web.enabled=true`、`ingress.serveWeb=true` 重新 helm upgrade，并把 CDN 根路径发布回 v1 的构建产物

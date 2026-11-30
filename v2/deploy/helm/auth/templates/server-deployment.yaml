@@ -72,6 +72,8 @@ spec:
             - name: AUTH_S3_SECRET_KEY
               valueFrom: {secretKeyRef: {name: {{ .Values.server.storage.s3.existingSecret }}, key: secret-key}}
             {{- end }}
+            - name: AUTH_CONSOLE_URL
+              value: {{ .Values.server.consoleUrl | quote }}
             - name: AUTH_MAIL_MODE
               value: {{ .Values.server.mail.mode | quote }}
             - name: AUTH_MAIL_FROM

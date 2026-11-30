@@ -2,6 +2,8 @@
 
 > 更新时间：2026-11-29 15:20（UTC+8）。细节见 `V2-PARITY-FULL.md`（59 节）、`VERIFICATION.md`、`RUNBOOK.md`、`SECURITY-REVIEW.md`。
 
+- 生产已切换：accounts.dustlight.cn 静态控制台（CDN+COS）、api.dustlight.cn 与 auth.dustlight.cn 均为 v2 API
+
 ## 1. 跑在哪
 
 | 项 | 值 |

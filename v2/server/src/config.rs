@@ -74,6 +74,9 @@ pub struct ServerConfig {
     /// Exact list of origins allowed by CORS. Empty = mirror whatever the caller sends,
     /// which keeps every registered client app working but is wider than necessary.
     pub cors_origins: Vec<String>,
+    /// Where the console lives when it is served from a CDN instead of this server, e.g.
+    /// `https://accounts.dustlight.cn`. Empty keeps the legacy same-origin console.
+    pub console_url: String,
 }
 
 impl Default for ServerConfig {
@@ -83,6 +86,7 @@ impl Default for ServerConfig {
             port: 8080,
             public_url: String::new(),
             cors_origins: Vec::new(),
+            console_url: String::new(),
         }
     }
 }
@@ -494,6 +498,9 @@ impl Config {
         }
         if let Some(v) = env("AUTH_DEV_EXPOSE_CODES") {
             self.codes.dev_expose = v == "1" || v == "true";
+        }
+        if let Some(v) = env("AUTH_CONSOLE_URL") {
+            self.server.console_url = v;
         }
         if let Some(v) = env("AUTH_CORS_ORIGINS") {
             self.server.cors_origins = v
