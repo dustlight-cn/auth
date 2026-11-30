@@ -56,16 +56,16 @@ server:
 | Key | 默认 | 说明 |
 | --- | --- | --- |
 | `server.replicaCount` | `2` | API 副本数 |
-| `server.publicURL` | `http://localhost:30703` | 对外基址，用于发现文档与 issuer；生产必须设置 |
+| `server.publicURL` | `https://auth.example.com` | 对外基址，用于发现文档与 issuer；生产必须设置 |
 | `server.consoleUrl` | `""` | 控制台地址；控制台独立部署时设置 |
-| `server.image.repository` / `tag` | `auth/server:v2-dev` | API 镜像 |
+| `server.image.repository` / `tag` | `hansin197/auth-server:2.0.0` | API 镜像 |
 | `server.jwt.existingSecret` | `""` | 包含 `signing-key` / `verifier-key` 的 Secret；也可用 `signingKey` / `verifierKey` 直接传 PEM |
 | `server.storage.mode` | `s3` | `s3` 或 `local` |
 | `server.storage.s3.existingSecret` | `""` | 包含 `access-key` / `secret-key` 的 Secret |
 | `server.storage.publicUrl` | `""` | 图片的公开前缀（CDN/桶域名）；空则返回 S3 预签名 URL |
 | `server.mail.*` | `log` | `log` 只写日志；`smtp` 需要 host/from/密码 |
 | `server.sms.*` | 关闭 | 腾讯云短信（Secret 里放 `secret-id` / `secret-key`） |
-| `web.enabled` | `true` | 是否部署控制台容器 |
+| `web.enabled` | `true` | 是否部署控制台容器（镜像 `hansin197/auth-console:2.0.0`） |
 | `ingress.acmeService` | `""` | 处理 `/.well-known/acme-challenge` 的 Service（如 lego），空则不加该 path |
 | `autoscaling.enabled` | `false` | API HPA（CPU 70% / 内存 80%，2–6 副本） |
 | `podDisruptionBudget.enabled` | `true` | `minAvailable: 1` |

@@ -9,14 +9,14 @@ imagePullSecrets: []
 server:
   replicaCount: 2
   image:
-    repository: auth/server
-    tag: v2-dev
+    repository: hansin197/auth-server
+    tag: "2.0.0"
     # the local k3s image import uses Never; registries use IfNotPresent
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
     port: 8080
-  publicURL: http://localhost:30703
+  publicURL: https://auth.example.com
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: "1", memory: 512Mi}
@@ -38,10 +38,11 @@ server:
     publicUrl: ""
     mode: s3
     s3:
-      endpoint: https://cos.ap-guangzhou.myqcloud.com
-      region: ap-guangzhou
-      bucket: auth-1251585190
-      prefix: upload/auth-v2/
+      # e.g. https://cos.ap-guangzhou.myqcloud.com or http://minio:9000
+      endpoint: ""
+      region: ""
+      bucket: ""
+      prefix: upload/auth/
       pathStyle: false
       # -- Secret with access-key and secret-key
       existingSecret: ""
@@ -61,7 +62,7 @@ server:
     existingSecret: ""
     appId: ""
     sign: ""
-    region: ap-guangzhou
+    region: ""
     templateVerify: ""
     templateReset: ""
   extraEnv: []
@@ -71,8 +72,8 @@ web:
   enabled: true
   replicaCount: 2
   image:
-    repository: auth/web
-    tag: v2-dev
+    repository: hansin197/auth-console
+    tag: "2.0.0"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP

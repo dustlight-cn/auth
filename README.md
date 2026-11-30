@@ -68,6 +68,13 @@ helm install auth ./v2/deploy/helm/auth -n auth --create-namespace \
 helm test auth -n auth
 ```
 
+镜像已发布到 Docker Hub（amd64）：
+
+```bash
+docker pull hansin197/auth-server:2.0.0   # API
+docker pull hansin197/auth-console:2.0.0  # 控制台容器（可选）
+```
+
 - chart 默认自带 PostgreSQL 17 与 Redis 7（PVC 持久化，密码自动生成并在升级时保留），生产也可以
   用 `postgres.enabled=false` / `redis.enabled=false` 接外部实例
 - 控制台默认随 chart 以容器部署；如果要用 CDN，见下一节
