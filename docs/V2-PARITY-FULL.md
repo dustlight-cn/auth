@@ -1379,3 +1379,33 @@ GET /v1/userinfo                                   -> 200
 ```
 
 今后排障时**不要**轮换生产 client secret；需要验证时，从 v1 的 bcrypt 哈希恢复，或者读部署里已有的配置。
+## 六十九、Rancher 仍报「无效的用户名或密码」：userinfo 的 sub（第七十轮）
+
+### 原因
+
+Rancher 的 generic OIDC 用 **userinfo 的 `sub`** 拼 principal id：
+
+```
+users.management.cattle.io/u-l657n  Hansin  local://u-l657n,genericoidc_user://hansin
+AuthConfig.allowedPrincipalIds:    genericoidc_user://root, genericoidc_user://hansin
+```
+
+v1 的 `UserInfoController` 返回 `sub = user.getUsername()`；v2 之前返回的是数字 uid，于是 Rancher 拿到
+`genericoidc_user://7825...`，既不在允许列表里、也匹配不到已有用户 → 登录页只显示通用错误。
+
+（v1 的 id_token 里 `sub` 是数字 uid，userinfo 里是用户名，本身就不一致；Rancher 用的是 userinfo。）
+
+### 修复
+
+`GET /userinfo`（以及 `/v1/userinfo`）的 `sub` 改为用户名，与 v1 一致；id_token 的 `sub` 保持数字 uid。
+
+### 验证
+
+```
+GET /userinfo  -> {"sub":"ui075442","preferred_username":"ui075442","name":"...","updated_at":...}
+Rancher AuthConfig: issuer=https://api.dustlight.cn, authEndpoint=https://accounts.dustlight.cn/authorize,
+                    clientId=1070cb5912430000, scope="openid profile email",
+                    rancherUrl=https://rancher.nie.dustlight.cn/verify-auth
+```
+
+回归：12 套件 239 项全绿。

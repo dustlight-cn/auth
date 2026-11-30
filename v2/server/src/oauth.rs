@@ -1096,7 +1096,9 @@ pub async fn userinfo(
         .ok_or_else(|| ApiError::details(code::UNAUTHORIZED, "userinfo requires a user token"))?;
     let scope = &principal.token.scope;
     let mut claims = Map::new();
-    claims.insert("sub".into(), json!(user.id.to_string()));
+    // v1 returned the username as `sub` here (the id_token keeps the numeric id). Rancher maps
+    // its `genericoidc_user://<sub>` principals from userinfo, so this keeps existing users.
+    claims.insert("sub".into(), json!(user.username));
     claims.insert("preferred_username".into(), json!(user.username));
     if scope.iter().any(|s| s == "profile") {
         if !user.display_name.is_empty() {
