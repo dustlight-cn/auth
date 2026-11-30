@@ -1451,3 +1451,51 @@ Rancher AuthConfig: issuer=https://api.dustlight.cn, authEndpoint=https://accoun
 200 后自动跳转到 `/organizations/<B>/apps` 并列出该应用。
 
 回归：13 套件 251 项全绿。
+## 七十一、登录状态频繁失效：refresh token 被并发消费（第七十二轮）
+
+### 现象
+
+每次改完东西（重新部署）之后，控制台都要重新登录。
+
+### 根因
+
+`refresh_token` 是**一次性**的：第一次刷新会立刻删掉旧 token 并签发新的。
+
+控制台访问令牌只有 15 分钟，多个标签页（部署后一起刷新）会同时拿着同一个 refresh token 去刷新：
+
+```
+标签 A: POST /oauth/token -> 200，旧 token 被删除
+标签 B: POST /oauth/token -> 400 invalid_grant
+        -> 前端认为会话失效 -> 清空 localStorage -> 跳到 /login?reason=expired
+```
+
+B 一跳登录页，A 也被共享的 localStorage 清空，看起来就是"整个控制台被登出"。
+部署只是触发了页面重载，所以每次改完都撞上这个窗口。
+
+### 修复
+
+服务端（`oauth.rs` / `store.rs`）：
+
+- 刷新成功时把「旧 refresh token -> 新的 token 响应」写入 Redis，保留 **60 秒**
+- 60 秒内再次收到同一个旧 token，直接返回同样的响应（200），而不是 `invalid_grant`
+- 重放前仍然校验：会话已撤销、授权已被用户撤销，一律拒绝（不会绕过登出）
+
+控制台（`api.ts` / `auth.ts` / `main.ts`）：
+
+- 请求前从 localStorage 同步最新 token（带时间戳，不会被旧值覆盖）
+- 监听 `storage` 事件：别的标签页刷新后，本标签页立即换用新 token
+- 刷新失败时轮询 localStorage 一小段时间，若其它标签页已经换好 token 就直接复用
+
+### 验证
+
+```
+同一 refresh token 连续 POST /oauth/token：
+  第一次 -> 200
+  立即重放 -> 200（同一个 access_token）
+会话撤销后再重放 -> 400（仍然拒绝）
+
+浏览器两个标签页同时重载（访问令牌已被删除）：
+  两个标签页都保持登录，最终共享同一个新 token
+```
+
+回归：13 套件 251 项全绿。

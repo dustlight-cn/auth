@@ -8,7 +8,7 @@ import { createAppRouter } from "./router";
 import { loadRuntimeConfig } from "./config";
 import { i18n } from "./i18n";
 import { restoreSession, signOut } from "./auth";
-import { onUnauthorized, setApiBase } from "./api";
+import { onUnauthorized, setApiBase, watchTokenStorage } from "./api";
 import { showError } from "./errors";
 
 const app = createApp(App);
@@ -20,6 +20,8 @@ async function boot() {
   setApiBase(runtime.apiBase ?? "");
   // restore the persisted session before the router guard runs
   restoreSession();
+  // another tab refreshing the token must be visible here too
+  watchTokenStorage();
   const router = createAppRouter();
 
 // One place decides what happens when the credentials stop working: clear the session and send

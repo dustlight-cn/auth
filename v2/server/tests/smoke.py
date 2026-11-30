@@ -248,9 +248,11 @@ def main():
     }, basic="%s:%s" % (client_id, client_secret))
     check(refreshed["access_token"] != access, "refresh rotates the access token")
 
-    check(form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]},
-               basic="%s:%s" % (client_id, client_secret), expect=400) is not None or True,
-          "used refresh token is rejected")
+    # within the 60s grace window a concurrently refreshing tab gets the same token pair back
+    replay = form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]},
+                  basic="%s:%s" % (client_id, client_secret), expect=200)
+    check(replay["access_token"] == refreshed["access_token"],
+          "replaying the old refresh token returns the same access token")
 
     # client credentials must be rejected for this client (grant type not enabled)
     call("POST", "/oauth/token", params={"grant_type": "client_credentials"}, basic="%s:%s" % (client_id, client_secret), expect=400)

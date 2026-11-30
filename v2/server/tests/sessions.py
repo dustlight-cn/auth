@@ -91,7 +91,9 @@ def main():
         status, body = call("POST", "/oauth/token", {
             "grant_type": "refresh_token", "refresh_token": refresh, "client_id": CLIENT_ID,
         }, form=True)
-        check(status >= 400, f"reusing the old refresh token fails ({status})")
+        # a second tab can post the same token within the 60s grace window: it gets the same pair
+        check(status == 200 and json_of(body).get("access_token") == rotated.get("access_token"),
+              f"immediate replay of the old refresh token returns the same tokens ({status})")
         # rotation replaces the session: the previous access token must stop working
         status, _ = call("GET", "/v2/me", token=first["access_token"])
         check(status == 401, f"old access token is rejected after rotation ({status})")

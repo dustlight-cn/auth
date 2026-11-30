@@ -146,6 +146,7 @@ export function setSession(login: LoginResponse) {
   localStorage.setItem(STORAGE_TOKEN, login.access_token);
   if (login.refresh_token) localStorage.setItem(STORAGE_REFRESH, login.refresh_token);
   else localStorage.removeItem(STORAGE_REFRESH);
+  localStorage.setItem("auth.v2.token.at", String(Date.now()));
   localStorage.setItem(STORAGE_USER, JSON.stringify(login.user));
   if (login.user.groups?.length) {
     const existing = session.currentGroup;

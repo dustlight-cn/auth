@@ -903,11 +903,33 @@ pub async fn token_endpoint(
                 .get("refresh_token")
                 .map(|v| v.to_string())
                 .ok_or_else(|| invalid_request("refresh_token is required"))?;
-            let existing = state
-                .store
-                .read_refresh(&refresh)
-                .await?
-                .ok_or_else(|| invalid_request("Invalid refresh token"))?;
+            let existing = match state.store.read_refresh(&refresh).await? {
+                Some(record) => record,
+                None => {
+                    // Two tabs can refresh at the same moment; the second one still carries the
+                    // token the first one just consumed. Replay the first answer for a short while.
+                    if let Some(replayed) = state.store.read_refresh_reuse(&refresh).await? {
+                        if let Ok(value) = serde_json::from_str::<Value>(&replayed) {
+                            if let Some(session_id) = value.get("session_id").and_then(Value::as_str) {
+                                if state.store.is_session_revoked(session_id).await.unwrap_or(false) {
+                                    return Err(invalid_request(
+                                        "The session of this refresh token was revoked",
+                                    ));
+                                }
+                            }
+                            if let Some(grant_id) = value.get("grant_id").and_then(Value::as_i64) {
+                                if !repo::grant_is_active(&state.db, grant_id).await? {
+                                    return Err(invalid_request("The user revoked this client"));
+                                }
+                            }
+                            if let Some(body) = value.get("body") {
+                                return Ok(json_response(body.clone()));
+                            }
+                        }
+                    }
+                    return Err(invalid_request("Invalid refresh token"));
+                }
+            };
             if existing.client_id != app.client_id {
                 return Err(invalid_request(
                     "Refresh token was issued to another client",
@@ -982,7 +1004,19 @@ pub async fn token_endpoint(
                 .await?;
                 response.extra.insert("id_token".into(), json!(token));
             }
-            Ok(json_response(serde_json::to_value(response)?))
+            let value = serde_json::to_value(&response)?;
+            let reuse = json!({
+                "session_id": existing.session_id,
+                "grant_id": existing.grant_id,
+                "body": value,
+            });
+            if let Ok(body) = serde_json::to_string(&reuse) {
+                let _ = state
+                    .store
+                    .store_refresh_reuse(&refresh, &body, 60_000)
+                    .await;
+            }
+            Ok(json_response(value))
         }
         "client_credentials" => {
             if !app.grant_types.iter().any(|g| g == "client_credentials") {

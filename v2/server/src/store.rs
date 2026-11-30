@@ -174,6 +174,22 @@ impl Store {
         self.get_json(format!("v2:refresh:{token}")).await
     }
 
+    /// Remember the token response a refresh token produced, so a second tab that still holds the
+    /// old (single-use) token gets the same answer instead of `invalid_grant`.
+    pub async fn store_refresh_reuse(
+        &self,
+        token: &str,
+        body: &str,
+        ttl_ms: i64,
+    ) -> Result<()> {
+        self.set_json(format!("v2:refresh-reuse:{token}"), &body, ttl_ms)
+            .await
+    }
+
+    pub async fn read_refresh_reuse(&self, token: &str) -> Result<Option<String>> {
+        self.get_json(format!("v2:refresh-reuse:{token}")).await
+    }
+
     pub async fn remove_access(&self, token: &str) -> Result<()> {
         self.del(format!("v2:access:{token}")).await
     }

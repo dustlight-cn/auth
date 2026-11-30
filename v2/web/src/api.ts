@@ -96,6 +96,43 @@ function normalizeMedia(value: unknown): unknown {
   return value;
 }
 
+const STORAGE_TOKEN = "auth.v2.token";
+const STORAGE_REFRESH = "auth.v2.refresh";
+const STORAGE_TOKEN_AT = "auth.v2.token.at";
+/// Several console tabs share one localStorage entry. Before using the in-memory values we pick
+/// up whatever another tab wrote, otherwise a tab that has been idle would refresh with a token
+/// that was already rotated and get logged out.
+let tokenStamp = 0;
+
+export function touchTokenStamp() {
+  tokenStamp = Date.now();
+  if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_TOKEN_AT, String(tokenStamp));
+}
+
+function syncTokensFromStorage() {
+  if (typeof localStorage === "undefined") return;
+  const stored = localStorage.getItem(STORAGE_TOKEN);
+  const storedAt = Number(localStorage.getItem(STORAGE_TOKEN_AT) ?? 0);
+  if (stored && stored !== token && (storedAt === 0 || storedAt >= tokenStamp)) {
+    token = stored;
+    if (storedAt > 0) tokenStamp = storedAt;
+  }
+  const storedRefresh = localStorage.getItem(STORAGE_REFRESH);
+  if (storedRefresh && storedRefresh !== refreshToken) refreshToken = storedRefresh;
+}
+
+/// Keep every open tab in step when one of them refreshes the token.
+export function watchTokenStorage() {
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", (event) => {
+    if (event.key === STORAGE_TOKEN && event.newValue) {
+      token = event.newValue;
+      tokenStamp = Number(localStorage.getItem(STORAGE_TOKEN_AT) ?? Date.now());
+    }
+    if (event.key === STORAGE_REFRESH && event.newValue) refreshToken = event.newValue;
+  });
+}
+
 let token: string | null = null;
 let refreshToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
@@ -116,6 +153,7 @@ const AUTH_FREE_PATHS = [
 
 export function setToken(value: string | null) {
   token = value;
+  if (value) touchTokenStamp();
 }
 
 export function setRefreshToken(value: string | null) {
@@ -140,6 +178,7 @@ function parseBody(text: string): unknown {
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
+  syncTokensFromStorage();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
@@ -152,6 +191,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 /// Exchange the refresh token for a new access token. Single flight: concurrent 401s wait
 /// for the same attempt and are retried with the new token.
 async function refreshAccessToken(): Promise<boolean> {
+  syncTokensFromStorage();
+  const previousAccess = token;
   if (!refreshToken) return false;
   if (!refreshing) {
     refreshing = (async () => {
@@ -166,14 +207,23 @@ async function refreshAccessToken(): Promise<boolean> {
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body,
         });
-        if (!response.ok) return false;
+        if (!response.ok) {
+          // another tab may have rotated the refresh token while this request was in flight
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            syncTokensFromStorage();
+            if (token && token !== previousAccess) return true;
+          }
+          return false;
+        }
         const payload = (await response.json()) as { access_token?: string; refresh_token?: string };
         if (!payload.access_token) return false;
         token = payload.access_token;
         if (payload.refresh_token) refreshToken = payload.refresh_token;
         if (typeof localStorage !== "undefined") {
-          localStorage.setItem("auth.v2.token", token);
-          if (refreshToken) localStorage.setItem("auth.v2.refresh", refreshToken);
+          touchTokenStamp();
+          localStorage.setItem(STORAGE_TOKEN, token);
+          if (refreshToken) localStorage.setItem(STORAGE_REFRESH, refreshToken);
         }
         return true;
       } catch {
