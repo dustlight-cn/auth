@@ -1,7 +1,7 @@
 # 产品设计与优化建议（独立于第一版重构）
 
 > 本文只讨论**产品层面**的改进，不进入第一版「Rust + PostgreSQL 重构」的实现范围。
-> 第一版的目标是**行为等价**（见 `docs/rust-rewrite/README.md` 的兼容性清单）。
+> 第一版的目标是**行为等价**（见 `docs/V2-PARITY-FULL.md` 的兼容性清单）。
 > 结论均标注了证据（端点 / 字段 / Java 类），标注「(推断)」的条目建议联调时复核。
 
 ## 0. 一句话结论
@@ -39,7 +39,7 @@
 
 | ID | 问题 | 证据 | 影响 |
 | --- | --- | --- | --- |
-| S1 | 签名私钥与 reCAPTCHA 密钥硬编码在仓库 | `application.yaml`、`docs/ServiceConfig.md`；`GET /v1/jwk` 由同一私钥导出 | 用默认配置的部署可被任意伪造 JWT；密钥无法轮换（JWT header 无 `kid`） |
+| S1 | 签名私钥与 reCAPTCHA 密钥硬编码在仓库 | `application.yaml`、`v2/server/config.yaml`；`GET /v1/jwk` 由同一私钥导出 | 用默认配置的部署可被任意伪造 JWT；密钥无法轮换（JWT header 无 `kid`） |
 | S2 | PKCE 可选、`plain` 仍被接受 | `PkceAuthorizationCodeTokenGranter` 仅在带 `code_challenge` 时校验；discovery 宣告 `["S256","plain"]` | 不满足 OAuth 2.1；公共客户端授权码可重放 |
 | S3 | 撤销/自省语义不标准 | `DELETE /v1/token` 只删当前 Bearer 的那一个；discovery 却把它当 `revocation_endpoint`，把 `/v1/token/validity` 当 `introspection_endpoint`（无效令牌抛错误而非 `{"active":false}`） | 标准 OAuth 客户端库无法对接 |
 | S4 | 改密/重置密码后旧令牌仍有效 | 三个改密入口都只 `updatePassword`，只有 `ban`/`DELETE` 才 `deleteUserToken` | 账号被盗后改密无法踢掉攻击者 |

@@ -1,38 +1,20 @@
-.mvn/
-upload/
-HELP.md
-service.jar
+# Rust
 target/
-!.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**
-!**/src/test/**
 
-*/openapitools.json
+# Node / console
+node_modules/
+dist/
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+# local state
+data/
+*.local
+.env
 
-### IntelliJ IDEA ###
-/.idea/
-*.iws
-*.iml
-*.ipr
+# Helm packages and dumps
+*.tgz
+*.dump
 
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-
-
-### VS Code ###
+# editors / OS
+.idea/
 .vscode/
-
+.DS_Store

@@ -188,7 +188,7 @@ GitLab 实例尚未提供，但 pipeline 里 `test` 阶段的每条命令都已�
 - `v2/server/openapi.json` 由 `openapi_gen.py` 生成（36 个路径、41 个 schema，覆盖 auth/me/groups/apps/files/admin/oauth/oidc）；
 - 服务端 `GET /v2/openapi.json` 直接返回该文件（编译期 `include_str!`，无运行时依赖）；
 - 前端 `/docs` 页面拉取 spec，按 tag 分组、支持搜索、展开可看参数/请求/响应示例与 curl；
-- 另见 `docs/V2-PARITY.md`：v1 ↔ v2 逐项对照（✅ 对齐 / 🔁 有意调整 / ⏳ 待补 / ❌ 不做）。
+- 另见 `docs/V2-PARITY-FULL.md`：v1 ↔ v2 逐项对照（✅ 对齐 / 🔁 有意调整 / ⏳ 待补 / ❌ 不做）。
 
 ### 内置验证码 / 手机号登录 / 删除用户（已完成）
 
@@ -197,7 +197,7 @@ GitLab 实例尚未提供，但 pipeline 里 `test` 阶段的每条命令都已�
   让前端知道是否需要验证码；
 - 手机号登录：`login` 支持用户名 / 邮箱 / 手机号（实测 200）；
 - 删除用户：`DELETE /v2/admin/users/{uid}`，级联成员/授权/会话；仍拥有组织时拒绝；不能删自己；
-- 切换手册：`docs/CUTOVER.md`（迁移演练、验收清单、切流量、5 分钟回滚、客户端改造点）。
+- 切换手册：`docs/CUTOVER-V2.md`（迁移演练、验收清单、切流量、5 分钟回滚、客户端改造点）。
 
 ### 平台设置（已完成）
 

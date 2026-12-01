@@ -1,5 +1,12 @@
 # Changelog
 
+## 仓库整理 - 2026-12-01
+
+- 移除 v1（Java + Quasar）代码、旧客户端库、旧构建文件与旧文档
+- 仓库只保留 v2：Rust API、Vue 控制台、Helm chart、k8s 运维清单
+- `.gitignore` 精简为 v2 需要的规则
+- 需要 v1 代码时见 git 历史（`v2.0.0` 之前的提交）
+
 ## 2.0.0 - 2026-11-30
 
 v2 是用 Rust + PostgreSQL 重写的完整实现，v1 的 Java 服务与 MySQL 不再需要。

@@ -114,7 +114,7 @@ kubectl -n dustlight logs pod/restore-drill-offsite
 2. 用 COS 上的加密备份恢复数据库（流程见 `v2/deploy/k8s/restore-drill-offsite.yaml`）；
 3. 证书：Secret `auth-dustlight-tls` 已存在即可继续服务；续期前需把证书目录放到新节点，或用 lego 重新签发一次（注意 LE 频率限制）。
 
-**中期建议**：把镜像推到 registry（见 `CI-SETUP.md` 的 GitLab Registry 方案），即可去掉 `imagePullPolicy: Never` 与节点绑定，实现多节点容灾。
+**中期建议**：把镜像推到 registry（`hansin197/auth-server:2.0.0` / `auth-console:2.0.0` 已发布），即可去掉 `imagePullPolicy: Never` 与节点绑定，实现多节点容灾。
 
 ## 7. 故障排查
 
@@ -135,7 +135,7 @@ kubectl -n dustlight logs pod/restore-drill-offsite
 
 ## 9. 文档索引
 
-`docs/V2-PARITY-FULL.md` · `CUTOVER-V2.md` · `V1-DECOMMISSION.md` · `CLIENT-INTEGRATION-V2.md` · `SECURITY-REVIEW.md` · `CI-SETUP.md` · `OIDC-CONFORMANCE.md` · `V2-UI-SYSTEM.md` · `V2-ERRORS.md`
+`V2-PARITY-FULL.md` · `CUTOVER-V2.md` · `CLIENT-INTEGRATION-V2.md` · `SECURITY-REVIEW.md` · `OIDC-CONFORMANCE.md` · `V2-UI-SYSTEM.md` · `V2-ERRORS.md`
 ## 7.5 一分钟体检
 
 任何环境里跑这一条，就能判断服务是否正常（只需 curl + openssl）：

@@ -14,8 +14,8 @@
   <a href="https://github.com/dustlight-cn/auth/releases"><img alt="Release" src="https://img.shields.io/github/v/release/dustlight-cn/auth?include_prereleases"/></a>
 </p>
 
-> **当前版本是 v2（Rust + PostgreSQL）**：`v2/server` 是 API，`v2/web` 是控制台。
-> v1（Java + MySQL）保留在 `auth-service/`、`auth-ui/` 等目录，仅作历史参考，新部署请直接用 v2。
+> **v2（Rust + PostgreSQL）**：`v2/server` 是 API，`v2/web` 是控制台。
+> v1（Java + MySQL）已经移除，需要的话见 git 历史里的 `v2.0.0` 之前的提交。
 
 ## 功能
 
@@ -162,20 +162,21 @@ v2/
     tests/           回归套件（Python，直连 HTTP）
     config.yaml      默认配置
   web/               Vue 3 控制台
-  deploy/helm/auth   Helm chart（PostgreSQL + Redis + 探针 + HPA）
-  tools/             控制台上传、健康检查等脚本
+  deploy/
+    helm/auth        Helm chart（PostgreSQL + Redis + 探针 + HPA）
+    k8s/             备份、证书、巡检等 CronJob 清单
+    tools/           运维工具箱镜像
+  tools/             控制台上传、健康检查、文档检查脚本
 docs/                设计、部署、验证、迁移文档
-auth-service/        v1 服务端（Java，历史参考）
-auth-ui/             v1 前端（Quasar，历史参考）
 ```
 
 ## 文档
 
 - [产品与设计](docs/PRODUCT-DESIGN.md)
-- [v1 → v2 功能对照](docs/V2-PARITY-FULL.md) ｜ [验证记录](docs/VERIFICATION.md)
+- [功能与迁移记录](docs/V2-PARITY-FULL.md) ｜ [验证记录](docs/VERIFICATION.md)
 - [静态控制台与 CDN](docs/STATIC-CONSOLE.md) ｜ [Helm chart](v2/deploy/helm/auth/README.md)
 - [客户端接入](docs/CLIENT-INTEGRATION-V2.md) ｜ [OIDC 一致性](docs/OIDC-CONFORMANCE.md)
-- [切流与回滚](docs/CUTOVER-V2.md) ｜ [v1 下线清单](docs/V1-DECOMMISSION.md)
+- [切流与回滚](docs/CUTOVER-V2.md)
 - [运行手册](docs/RUNBOOK.md) ｜ [安全评审](docs/SECURITY-REVIEW.md)
 - [文档索引](docs/README.md)
 
