@@ -1695,3 +1695,28 @@ DCR 注册的客户端之前归平台账号（user 0），任何有账号的人�
 生产已设置 `AUTH_DCR_OWNER_GROUP=200051`（dustlight-cloud），并把已有的 VS Code 注册迁移到该组织。
 
 验证：新注册应用 owner_type=1/owner_id=200051；非成员授权返回 access_denied；加入组织后返回 consent_required。
+
+## 七十七、资源维度的组织权限（第七十八轮）
+
+上一轮的 `AUTH_DCR_OWNER_GROUP` 是把"所有动态注册的客户端都塞进一个组织"，用客户端归属冒充资源归属，
+只在单组织部署下碰巧成立。本轮改成 resource 维度：
+
+- 新表 `protected_resources(resource_uri, group_id)`（migration 0006）
+- 平台管理员接口：`GET/PUT/DELETE /v2/admin/resources`
+- `authorize`、`token`（authorization_code / refresh_token / client_credentials）都检查每个 `resource` 的映射：
+  非成员返回 `access_denied`，未映射资源公开，平台管理员豁免
+- DCR 不再读取 `AUTH_DCR_OWNER_GROUP` / `AUTH_DCR_MEMBERS_ONLY`，客户端重新归平台账号；
+  chart 里对应的 value/env 已删除
+
+生产已绑定 `https://cluster.mcp.dustlight.cn/mcp -> 200051`。
+
+验证：
+
+```
+非成员授权受限 resource -> error=access_denied&error_description=...owns <resource>
+无映射 resource        -> consent_required
+加入组织后             -> consent_required
+DCR 应用 owner         -> user 0（不再归组织）
+```
+
+回归：15 套件 278 项全绿。

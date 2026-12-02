@@ -11,7 +11,7 @@
 | settings | 37 | 全绿 |
 | password_reset | 14 | 全绿 |
 | app_transfer | 12 | 全绿 |
-| mcp | 23 | 全绿 |
+| mcp | 27 | 全绿 |
 | oidc_conformance | 37 | 全绿 |
 | phone | 8 | 全绿 |
 | security | 6 | 全绿 |
@@ -20,7 +20,7 @@
 | tokens | 9 | 全绿 |
 | errors | 7 | 全绿 |
 | captcha | 12 | 全绿 |
-| **合计** | **274** | **全绿** |
+| **合计** | **278** | **全绿** |
 
 另有 Rust 单元测试 13 项，`cargo clippy` 零告警。
 

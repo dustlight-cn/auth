@@ -273,6 +273,42 @@ pub async fn group_by_id(db: &PgPool, id: i64) -> Result<Option<GroupRow>> {
         .await?)
 }
 
+/// Group allowed to obtain tokens for a resource indicator, if the resource is restricted.
+pub async fn resource_group(db: &PgPool, resource: &str) -> Result<Option<i64>> {
+    let group: Option<i64> =
+        sqlx::query_scalar("SELECT group_id FROM protected_resources WHERE resource_uri = $1")
+            .bind(resource)
+            .fetch_optional(db)
+            .await?;
+    Ok(group)
+}
+
+pub async fn list_protected_resources(db: &PgPool) -> Result<Vec<(String, i64)>> {
+    Ok(sqlx::query_as("SELECT resource_uri, group_id FROM protected_resources ORDER BY resource_uri")
+        .fetch_all(db)
+        .await?)
+}
+
+pub async fn upsert_protected_resource(db: &PgPool, resource: &str, group_id: i64) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO protected_resources (resource_uri, group_id) VALUES ($1, $2) \
+         ON CONFLICT (resource_uri) DO UPDATE SET group_id = EXCLUDED.group_id",
+    )
+    .bind(resource)
+    .bind(group_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_protected_resource(db: &PgPool, resource: &str) -> Result<bool> {
+    let result = sqlx::query("DELETE FROM protected_resources WHERE resource_uri = $1")
+        .bind(resource)
+        .execute(db)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn group_by_slug(db: &PgPool, slug: &str) -> Result<Option<GroupRow>> {
     let sql = format!("SELECT {GROUP_COLUMNS} FROM groups g WHERE lower(g.slug) = lower($1)");
     Ok(sqlx::query_as::<_, GroupRow>(&sql)

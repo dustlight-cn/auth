@@ -102,19 +102,35 @@ curl -X POST https://auth.example.com/oauth/token \
 - 开放注册，按 IP 限流（30 次/小时）
 - 只允许 `authorization_code`（+ 可选 `refresh_token`）与 `response_types=["code"]`
 - redirect_uri 必须是 https；`http` 只允许 `localhost` / `127.0.0.1` / `[::1]`
-- **注册出来的应用归 `AUTH_DCR_OWNER_GROUP` 指定的组织所有**（生产是 `dustlight-cloud`），
-  并带上 `additional_information.members_only=true`
-- **只有该组织的成员（owner/member）能授权这些应用**；非成员会收到
-  `error=access_denied&error_description=you are not a member of this application's organization`
-  （平台管理员不受限）
-- DCR 客户端默认签发 JWT 访问令牌；控制台里手工创建的应用仍然是原有的不透明令牌，
-  也不会自动套用成员限制（除非在应用上显式设置 `members_only`）
+- 动态注册的客户端归平台账号（不与某个组织绑定），组织权限挂在 **resource** 上
 
-对应的 chart 配置：
+### 资源 → 组织的访问控制
 
-```yaml
-server:
-  dcrOwnerGroup: "200051"   # dustlight-cloud 的 gid
-  dcrMembersOnly: true
+受保护的 resource（集群、内部 API）通过平台管理员接口绑定到一个组织：
+
+```bash
+# 绑定（平台管理员 token）
+curl -X PUT https://auth.example.com/v2/admin/resources \
+  -H "Authorization: Bearer <admin>" -H 'Content-Type: application/json' \
+  -d '{"resource":"https://cluster.mcp.dustlight.cn/mcp","group_id":200051}'
+
+# 查询 / 删除
+curl https://auth.example.com/v2/admin/resources
+curl -X DELETE "https://auth.example.com/v2/admin/resources?resource=https%3A%2F%2F..."
 ```
 
+授权和换码时服务端会检查：
+
+- 请求里每个 `resource` 如果有映射，用户必须是对应组织的 owner 或 member，否则
+  `error=access_denied&error_description=you are not a member of the organization that owns <resource>`
+- 没有映射的 resource 视为公开
+- 平台管理员不受限
+- `client_credentials` 无法绑定用户，访问受限 resource 时直接拒绝
+
+生产环境已绑定：
+
+```
+https://cluster.mcp.dustlight.cn/mcp  ->  200051 (dustlight-cloud)
+```
+
+客户端归属只用于"谁能管理这个应用"，不参与授权判定。

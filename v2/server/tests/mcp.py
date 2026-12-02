@@ -97,6 +97,53 @@ def main():
     check("S256" in meta.get("code_challenge_methods_supported", []), "PKCE S256 advertised")
     check(meta.get("authorization_response_iss_parameter_supported") is True, "iss response parameter supported")
 
+    print("== protected resource policy ==")
+    stamp = str(int(time.time()))[-7:]
+    _, group = call("POST", "/v2/groups", {"slug": "mcp-policy-" + stamp, "name": "MCP policy"}, token=token)
+    gid = int(group["gid"])
+    restricted = "https://mcp.policy.test/api"
+    public = "https://public.policy.test/api"
+    call("PUT", "/v2/admin/resources", {"resource": restricted, "group_id": gid}, token=token)
+    status, listed = call("GET", "/v2/admin/resources", token=token)
+    check(any(item.get("resource") == restricted for item in listed.get("items", [])), "resource mapping is listed")
+    _, policy_app = register({
+        "client_name": "policy-test-" + stamp,
+        "redirect_uris": ["https://mcp.policy.test/cb"],
+        "token_endpoint_auth_method": "none",
+        "scope": "openid",
+    }, expect=201)
+    policy_cid = policy_app["client_id"]
+    user_name = "mcpuser" + stamp
+    call("POST", "/v2/auth/register", {"username": user_name, "password": "Tq7#vLm2pR"}, expect=200)
+    _, user_login = call("POST", "/v2/auth/login", {"login": user_name, "password": "Tq7#vLm2pR"})
+    user_token = user_login["access_token"]
+    user_uid = int(user_login["user"]["uid"])
+    jar2 = http.cookiejar.CookieJar()
+    opener3 = no_redirect_opener(jar2)
+    verifier2, challenge2 = pkce()
+    base_params = {
+        "client_id": policy_cid, "redirect_uri": "https://mcp.policy.test/cb", "response_type": "code",
+        "scope": "openid", "state": "p1", "code_challenge": challenge2, "code_challenge_method": "S256",
+    }
+    params_restricted = dict(base_params, resource=restricted)
+    status, body, headers = oauth_get(params_restricted, user_token, opener3)
+    location = headers.get("Location", "")
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+    check(status == 302 and (query.get("error") or [""])[0] == "access_denied",
+          "a non member cannot authorize a restricted resource")
+    params_public = dict(base_params, resource=public)
+    status, body, headers = oauth_get(params_public, user_token, opener3)
+    check(status == 200 and b"consent_required" in body, "an unmapped resource stays public")
+    call("PUT", f"/v2/groups/{gid}/members/{user_uid}", {"role": "member"}, token=token)
+    status, body, headers = oauth_get(params_restricted, user_token, opener3)
+    check(status == 200 and b"consent_required" in body, "adding the user to the group allows authorization")
+    call("DELETE", "/v2/admin/resources?resource=" + urllib.parse.quote(restricted, safe=""), token=token)
+    call("DELETE", f"/v2/groups/{gid}", token=token)
+    _, apps = call("GET", "/v2/apps", token=token)
+    for item in apps.get("items", []):
+        if item.get("client_id") == policy_cid:
+            call("DELETE", f"/v2/apps/{item['aid']}", token=token)
+
     print("== RFC 7591 registration validation ==")
     status, body = register({"redirect_uris": ["http://evil.example/cb"]}, expect=400)
     check(body.get("error") == "invalid_redirect_uri", "plain http redirect is rejected")

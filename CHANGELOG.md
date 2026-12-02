@@ -4,9 +4,9 @@
 
 ### 新增
 
-- 动态注册（DCR）的客户端可以归属到指定组织（`AUTH_DCR_OWNER_GROUP` / chart `server.dcrOwnerGroup`），
-  并默认开启 `members_only`：只有该组织的成员能授权
-- 授权页对非成员返回 `access_denied`（平台管理员不受限）
+- 受保护的 resource 可以绑定到一个组织（`protected_resources` 表 + `/v2/admin/resources` 接口）；
+  只有该组织成员能为这个 resource 授权、换码（平台管理员不受限）
+- 动态注册的客户端不再硬编码归属组织，客户端归属与访问控制解耦
 
 
 ## 2.1.0 - 2026-12-02

@@ -56,8 +56,37 @@ fn invalid_request(message: impl Into<String>) -> ApiError {
     ApiError::details(code::OAUTH_ERROR, message)
 }
 
-/// Create and persist an access token (plus refresh token when applicable).
-pub fn issuer_of(state: &AppState) -> String {
+/// Returns the first requested resource the caller may not obtain a token for.
+async fn resource_denied(
+    state: &AppState,
+    user_id: Option<i64>,
+    resources: &[String],
+) -> Result<Option<String>> {
+    if resources.is_empty() {
+        return Ok(None);
+    }
+    if let Some(uid) = user_id {
+        if repo::is_platform_admin(&state.db, uid).await.unwrap_or(false) {
+            return Ok(None);
+        }
+    }
+    for resource in resources {
+        let Some(group_id) = repo::resource_group(&state.db, resource).await? else {
+            continue;
+        };
+        match user_id {
+            Some(uid) => {
+                if repo::group_role(&state.db, group_id, uid).await?.is_none() {
+                    return Ok(Some(resource.clone()));
+                }
+            }
+            None => return Ok(Some(resource.clone())),
+        }
+    }
+    Ok(None)
+}
+
+fn issuer_of(state: &AppState) -> String {
     let issuer = state.cfg.oidc.issuer.trim();
     if !issuer.is_empty() {
         return issuer.to_string();
@@ -95,6 +124,7 @@ fn resource_list(params: &std::collections::BTreeMap<String, String>) -> Result<
     Ok(out)
 }
 
+/// Create and persist an access token (plus refresh token when applicable).
 pub async fn issue_tokens(
     state: &AppState,
     app: &AppRow,
@@ -497,6 +527,20 @@ pub async fn authorize_get(
                 state_param.as_deref(),
             ));
         }
+    }
+
+    if let Some(resource) = resource_denied(&state, Some(user.id), &resources).await? {
+        let message = format!(
+            "you are not a member of the organization that owns {resource}"
+        );
+        return Ok(error_or_json(
+            &state,
+            json_mode,
+            &redirect_uri,
+            "access_denied",
+            &message,
+            state_param.as_deref(),
+        ));
     }
 
     let response_mode = match params.get("response_mode") {
@@ -997,6 +1041,11 @@ pub async fn token_endpoint(
             } else {
                 requested
             };
+            if let Some(resource) = resource_denied(&state, Some(user.id), &resources).await? {
+                return Err(invalid_request(format!(
+                    "access_denied: you are not a member of the organization that owns {resource}"
+                )));
+            }
             let record = issue_tokens(
                 &state,
                 &app,
@@ -1123,6 +1172,11 @@ pub async fn token_endpoint(
             } else {
                 requested
             };
+            if let Some(resource) = resource_denied(&state, existing.user_id, &resources).await? {
+                return Err(invalid_request(format!(
+                    "access_denied: you are not a member of the organization that owns {resource}"
+                )));
+            }
             let _ = state.store.remove_access(&existing.access_token).await;
             let _ = state.store.remove_refresh(&refresh).await;
             let record = issue_tokens(
@@ -1196,7 +1250,13 @@ pub async fn token_endpoint(
             {
                 return Err(invalid_request(format!("Invalid scope: {unknown}")));
             }
-            let record = issue_tokens(&state, &app, None, scope, None, None, Vec::new()).await?;
+            let resources = resource_list(&params.0)?;
+            if let Some(resource) = resource_denied(&state, None, &resources).await? {
+                return Err(invalid_request(format!(
+                    "invalid_target: {resource} is restricted to organisation members"
+                )));
+            }
+            let record = issue_tokens(&state, &app, None, scope, None, None, resources).await?;
             Ok(json_response(serde_json::to_value(record.to_response())?))
         }
         other => Err(invalid_request(format!("Unsupported grant_type: {other}"))),
@@ -1665,18 +1725,6 @@ pub async fn register_client(
         Some(value) => Some(crate::authn::hash_password(value)?),
         None => None,
     };
-    let owner_group = std::env::var("AUTH_DCR_OWNER_GROUP")
-        .ok()
-        .and_then(|value| value.trim().parse::<i64>().ok())
-        .filter(|gid| *gid > 0);
-    let owner = match owner_group {
-        Some(gid) if repo::group_by_id(&state.db, gid).await?.is_some() => (OwnerType::Group, gid),
-        _ => (OwnerType::User, 0),
-    };
-    let members_only = owner.0 == OwnerType::Group
-        && std::env::var("AUTH_DCR_MEMBERS_ONLY")
-            .map(|value| value != "0" && !value.eq_ignore_ascii_case("false"))
-            .unwrap_or(true);
     let client_id = state.ids.next_client_id();
     // `apps.name` is unique (it predates DCR); keep the requested name visible but suffix it
     // with a stable slice of the client id so two "MCP client" registrations do not collide.
@@ -1687,7 +1735,6 @@ pub async fn register_client(
         "dcr": true,
         "jwt_access_tokens": true,
         "token_endpoint_auth_method": method,
-        "members_only": members_only,
     });
     if let Some(software_id) = req.software_id.as_deref() {
         extra["software_id"] = json!(software_id);
@@ -1700,8 +1747,8 @@ pub async fn register_client(
         state.ids.next_long(),
         &client_id,
         hash.as_deref(),
-        owner.0,
-        owner.1,
+        OwnerType::User,
+        0,
         &stored_name,
         Some("dynamically registered client"),
         &req.redirect_uris,

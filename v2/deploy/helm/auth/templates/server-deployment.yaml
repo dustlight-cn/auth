@@ -54,10 +54,6 @@ spec:
               valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: signing-key}}
             - name: JWT_VERIFIER_KEY
               valueFrom: {secretKeyRef: {name: {{ include "auth.jwtSecretName" . }}, key: verifier-key}}
-            - name: AUTH_DCR_OWNER_GROUP
-              value: {{ .Values.server.dcrOwnerGroup | quote }}
-            - name: AUTH_DCR_MEMBERS_ONLY
-              value: {{ .Values.server.dcrMembersOnly | quote }}
             - name: AUTH_STORAGE_PUBLIC_URL
               value: {{ .Values.server.storage.publicUrl | default "" | quote }}
             - name: AUTH_STORAGE_MODE

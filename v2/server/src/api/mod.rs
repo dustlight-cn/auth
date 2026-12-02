@@ -11,7 +11,8 @@ mod health;
 pub mod me;
 pub mod password;
 mod phone;
-pub mod settings;
+pub mod resources;
+mod settings;
 
 use std::collections::BTreeMap;
 
@@ -317,6 +318,12 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/v2/admin/mail/test", post(settings::test_mail))
         .route("/v2/admin/audit-logs", get(admin::audit_logs))
+        .route(
+            "/v2/admin/resources",
+            get(resources::list_resources)
+                .put(resources::upsert_resource)
+                .delete(resources::delete_resource),
+        )
         .route(
             "/v2/admin/settings",
             get(settings::get_settings).patch(settings::patch_settings),
