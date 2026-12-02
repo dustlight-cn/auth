@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### 新增
+
+- 动态注册（DCR）的客户端可以归属到指定组织（`AUTH_DCR_OWNER_GROUP` / chart `server.dcrOwnerGroup`），
+  并默认开启 `members_only`：只有该组织的成员能授权
+- 授权页对非成员返回 `access_denied`（平台管理员不受限）
+
+
 ## 2.1.0 - 2026-12-02
 
 ### 新增

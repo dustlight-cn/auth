@@ -473,6 +473,31 @@ pub async fn authorize_get(
             "redirect_uri is not registered for this client",
         ));
     }
+    // Applications may be restricted to the members of their owning organization
+    // (`additional_information.members_only`, set by dynamic registration).
+    let members_only = app
+        .additional_information
+        .get("members_only")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if members_only && !principal.is_platform_admin {
+        let allowed = match app.owner_kind() {
+            OwnerType::Group => repo::group_role(&state.db, app.owner_id, user.id)
+                .await?
+                .is_some(),
+            OwnerType::User => app.owner_id == user.id,
+        };
+        if !allowed {
+            return Ok(error_or_json(
+                &state,
+                json_mode,
+                &redirect_uri,
+                "access_denied",
+                "you are not a member of this application's organization",
+                state_param.as_deref(),
+            ));
+        }
+    }
 
     let response_mode = match params.get("response_mode") {
         None | Some("query") => "query".to_string(),
@@ -1640,6 +1665,18 @@ pub async fn register_client(
         Some(value) => Some(crate::authn::hash_password(value)?),
         None => None,
     };
+    let owner_group = std::env::var("AUTH_DCR_OWNER_GROUP")
+        .ok()
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|gid| *gid > 0);
+    let owner = match owner_group {
+        Some(gid) if repo::group_by_id(&state.db, gid).await?.is_some() => (OwnerType::Group, gid),
+        _ => (OwnerType::User, 0),
+    };
+    let members_only = owner.0 == OwnerType::Group
+        && std::env::var("AUTH_DCR_MEMBERS_ONLY")
+            .map(|value| value != "0" && !value.eq_ignore_ascii_case("false"))
+            .unwrap_or(true);
     let client_id = state.ids.next_client_id();
     // `apps.name` is unique (it predates DCR); keep the requested name visible but suffix it
     // with a stable slice of the client id so two "MCP client" registrations do not collide.
@@ -1650,6 +1687,7 @@ pub async fn register_client(
         "dcr": true,
         "jwt_access_tokens": true,
         "token_endpoint_auth_method": method,
+        "members_only": members_only,
     });
     if let Some(software_id) = req.software_id.as_deref() {
         extra["software_id"] = json!(software_id);
@@ -1662,8 +1700,8 @@ pub async fn register_client(
         state.ids.next_long(),
         &client_id,
         hash.as_deref(),
-        OwnerType::User,
-        0,
+        owner.0,
+        owner.1,
         &stored_name,
         Some("dynamically registered client"),
         &req.redirect_uris,

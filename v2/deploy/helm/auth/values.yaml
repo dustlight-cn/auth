@@ -46,6 +46,10 @@ server:
       pathStyle: false
       # -- Secret with access-key and secret-key
       existingSecret: ""
+  # -- own dynamically registered clients by this group id (0/empty = platform user)
+  dcrOwnerGroup: ""
+  # -- only members of the owning group may authorize dynamically registered clients
+  dcrMembersOnly: true
   consoleUrl: ""
   mail:
     mode: log

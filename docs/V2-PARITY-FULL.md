@@ -1678,3 +1678,20 @@ RFC 8707 resource indicators、PKCE、iss 响应参数、audience 绑定的访�
 | 测试 | 新增 `mcp.py` 23 项 |
 
 回归：14 套件 274 项全绿。
+
+## 七十六、MCP 客户端的组织成员限制（第七十七轮）
+
+DCR 注册的客户端之前归平台账号（user 0），任何有账号的人都能授权 kubectl MCP。
+
+现在：
+
+- 新增 `AUTH_DCR_OWNER_GROUP`（chart `server.dcrOwnerGroup`）：注册出来的应用归该组织所有
+- 新增 `AUTH_DCR_MEMBERS_ONLY`（chart `server.dcrMembersOnly`，默认 true）：
+  `additional_information.members_only = true`
+- `authorize` 在 redirect_uri 校验后检查：非成员返回
+  `error=access_denied&error_description=you are not a member of this application's organization`
+- 平台管理员不受限；控制台手工创建的应用不变
+
+生产已设置 `AUTH_DCR_OWNER_GROUP=200051`（dustlight-cloud），并把已有的 VS Code 注册迁移到该组织。
+
+验证：新注册应用 owner_type=1/owner_id=200051；非成员授权返回 access_denied；加入组织后返回 consent_required。

@@ -97,10 +97,24 @@ curl -X POST https://auth.example.com/oauth/token \
      https://auth.example.com/oauth/introspect
    ```
 
-## 注册策略
+## 注册策略与访问控制
 
 - 开放注册，按 IP 限流（30 次/小时）
 - 只允许 `authorization_code`（+ 可选 `refresh_token`）与 `response_types=["code"]`
 - redirect_uri 必须是 https；`http` 只允许 `localhost` / `127.0.0.1` / `[::1]`
-- 注册出来的应用归平台所有，可在控制台用平台管理员账号查看/删除
-- DCR 客户端默认签发 JWT 访问令牌；控制台里手工创建的应用仍然是原有的不透明令牌
+- **注册出来的应用归 `AUTH_DCR_OWNER_GROUP` 指定的组织所有**（生产是 `dustlight-cloud`），
+  并带上 `additional_information.members_only=true`
+- **只有该组织的成员（owner/member）能授权这些应用**；非成员会收到
+  `error=access_denied&error_description=you are not a member of this application's organization`
+  （平台管理员不受限）
+- DCR 客户端默认签发 JWT 访问令牌；控制台里手工创建的应用仍然是原有的不透明令牌，
+  也不会自动套用成员限制（除非在应用上显式设置 `members_only`）
+
+对应的 chart 配置：
+
+```yaml
+server:
+  dcrOwnerGroup: "200051"   # dustlight-cloud 的 gid
+  dcrMembersOnly: true
+```
+
