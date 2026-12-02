@@ -198,6 +198,23 @@ impl Store {
         self.del(format!("v2:refresh:{token}")).await
     }
 
+    /// Increment a counter and set its TTL on first use (used for coarse rate limiting).
+    pub async fn incr_window(&self, key: &str, ttl_ms: i64) -> Result<i64> {
+        let mut conn = self.conn().await?;
+        let count: i64 = redis::cmd("INCR")
+            .arg(key)
+            .query_async(&mut conn)
+            .await?;
+        if count == 1 {
+            let _: () = redis::cmd("PEXPIRE")
+                .arg(key)
+                .arg(ttl_ms)
+                .query_async(&mut conn)
+                .await?;
+        }
+        Ok(count)
+    }
+
     pub async fn store_code(&self, code: &str, stored: &StoredCode, ttl_ms: i64) -> Result<()> {
         self.set_json(format!("v2:code:{code}"), stored, ttl_ms)
             .await

@@ -18,6 +18,7 @@
 - [OAuth 2.1 / OIDC 说明](OAuth2.1-OIDC.md)（[English](OAuth2.1-OIDC-EN.md)）
 - [客户端接入](CLIENT-INTEGRATION-V2.md)
 - [OIDC 一致性检查](OIDC-CONFORMANCE.md)
+- [MCP 授权（OAuth 2.1）](MCP-AUTHORIZATION.md)
 
 ## 验证与记录
 

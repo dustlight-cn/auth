@@ -1660,3 +1660,21 @@ refresh token。用户重新登录后，如果还有另一个标签页停留在�
 - 手动退出仍是 `signOut(true)`，一定清干净
 
 实测：新会话删掉 access key 后重载页面 → `401 me → 200 token → 200 me`，保持登录。
+
+## 七十五、MCP 授权（第七十六轮）
+
+MCP（Model Context Protocol）的授权规范要求：RFC 8414 元数据、RFC 7591 动态注册、
+RFC 8707 resource indicators、PKCE、iss 响应参数、audience 绑定的访问令牌。
+
+本轮补齐：
+
+| 项 | 实现 |
+| --- | --- |
+| `/.well-known/oauth-authorization-server` | 复用 discovery，新增 `registration_endpoint` |
+| `POST /oauth/register` | public/confidential 注册；redirect 只允许 https 与 localhost http；按 IP 30 次/小时限流；应用归平台账号 |
+| `resource` 参数 | 授权、换码、刷新都校验并写入记录；introspection 返回 `aud`/`resource` |
+| JWT 访问令牌 | DCR 客户端默认签发 RS256 JWT（`iss/sub/aud/client_id/scope/sid/exp/jti`）；控制台手工应用仍用不透明令牌 |
+| `iss` 响应参数 | 授权成功/失败重定向和 JSON 模式都带 `iss`，discovery 声明支持 |
+| 测试 | 新增 `mcp.py` 23 项 |
+
+回归：14 套件 274 项全绿。

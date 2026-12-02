@@ -71,8 +71,8 @@ helm test auth -n auth
 镜像已发布到 Docker Hub（amd64）：
 
 ```bash
-docker pull hansin197/auth-server:2.0.0   # API
-docker pull hansin197/auth-console:2.0.0  # 控制台容器（可选）
+docker pull hansin197/auth-server:2.1.0   # API
+docker pull hansin197/auth-console:2.1.0  # 控制台容器（可选）
 ```
 
 - chart 默认自带 PostgreSQL 17 与 Redis 7（PVC 持久化，密码自动生成并在升级时保留），生产也可以
@@ -152,6 +152,7 @@ cd v2/web && npm run lint:styles
 - `id_token` 与 `userinfo` 的 `sub` 都是用户名，`email` / `email_verified` 需要 `email` scope
 - 接入示例与常见坑：[`docs/CLIENT-INTEGRATION-V2.md`](docs/CLIENT-INTEGRATION-V2.md)
 - 一致性测试覆盖（PKCE、nonce、`at_hash`、`form_post`、重放等）：[`docs/OIDC-CONFORMANCE.md`](docs/OIDC-CONFORMANCE.md)
+- **MCP 授权**（动态注册、resource indicators、JWT 访问令牌）：[`docs/MCP-AUTHORIZATION.md`](docs/MCP-AUTHORIZATION.md)
 
 ## 目录
 

@@ -10,7 +10,7 @@ server:
   replicaCount: 2
   image:
     repository: hansin197/auth-server
-    tag: "2.0.0"
+    tag: "2.1.0"
     # the local k3s image import uses Never; registries use IfNotPresent
     pullPolicy: IfNotPresent
   service:
@@ -73,7 +73,7 @@ web:
   replicaCount: 2
   image:
     repository: hansin197/auth-console
-    tag: "2.0.0"
+    tag: "2.1.0"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP

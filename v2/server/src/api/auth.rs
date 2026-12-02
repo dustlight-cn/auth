@@ -266,6 +266,7 @@ pub async fn login(
         scope,
         Some(session_id.to_string()),
         None,
+        Vec::new(),
     )
     .await?;
     let is_admin = repo::is_platform_admin(&state.db, user.id).await?;

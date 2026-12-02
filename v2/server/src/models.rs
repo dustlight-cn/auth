@@ -241,6 +241,9 @@ pub struct TokenRecord {
     #[serde(default)]
     pub auth_time: i64,
     pub scope: Vec<String>,
+    /// RFC 8707 resource indicators this token is bound to.
+    #[serde(default)]
+    pub resources: Vec<String>,
 }
 
 impl TokenRecord {
@@ -294,6 +297,9 @@ pub struct PendingAuthorization {
     pub code_challenge_method: Option<String>,
     pub user_id: i64,
     pub response_type: String,
+    /// RFC 8707 resource indicators requested by the client.
+    #[serde(default)]
+    pub resources: Vec<String>,
 }
 
 /// Authorization code (Redis).
@@ -315,6 +321,9 @@ pub struct StoredCode {
     /// How the authorization response is delivered: `query` or `form_post`.
     #[serde(default)]
     pub response_mode: Option<String>,
+    /// RFC 8707 resource indicators granted with this code.
+    #[serde(default)]
+    pub resources: Vec<String>,
 }
 
 /// Cursor pagination envelope used by every list endpoint.

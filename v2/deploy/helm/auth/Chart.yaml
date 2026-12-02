@@ -2,8 +2,8 @@ apiVersion: v2
 name: auth
 description: Dustlight Auth v2 - Rust API and Vue console, with PostgreSQL and Redis
 type: application
-version: 1.0.0
-appVersion: "2.0.0"
+version: 1.1.0
+appVersion: "2.1.0"
 kubeVersion: ">=1.25.0-0"
 icon: https://raw.githubusercontent.com/dustlight-cn/auth/master/docs/img/auth.png
 home: https://github.com/dustlight-cn/auth

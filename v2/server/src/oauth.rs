@@ -57,6 +57,44 @@ fn invalid_request(message: impl Into<String>) -> ApiError {
 }
 
 /// Create and persist an access token (plus refresh token when applicable).
+pub fn issuer_of(state: &AppState) -> String {
+    let issuer = state.cfg.oidc.issuer.trim();
+    if !issuer.is_empty() {
+        return issuer.to_string();
+    }
+    state.cfg.server.public_url.trim_end_matches('/').to_string()
+}
+
+/// Validate and collect RFC 8707 `resource` indicators from a request.
+fn resource_list(params: &std::collections::BTreeMap<String, String>) -> Result<Vec<String>> {
+    let Some(value) = params.get("resource") else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    if value.trim().is_empty() {
+        return Ok(out);
+    }
+    for part in value.split_whitespace() {
+        let parsed = url::Url::parse(part)
+            .map_err(|_| invalid_request(format!("invalid resource indicator: {part}")))?;
+        let local_host = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local_host))
+            || parsed.fragment().is_some()
+        {
+            return Err(invalid_request(format!(
+                "resource indicator must be an https URL (http only for localhost): {part}"
+            )));
+        }
+        if out.len() >= 5 {
+            return Err(invalid_request("at most 5 resource indicators are supported"));
+        }
+        if !out.iter().any(|item| item == part) {
+            out.push(part.to_string());
+        }
+    }
+    Ok(out)
+}
+
 pub async fn issue_tokens(
     state: &AppState,
     app: &AppRow,
@@ -64,6 +102,7 @@ pub async fn issue_tokens(
     scope: Vec<String>,
     session_id: Option<String>,
     grant_id: Option<i64>,
+    resources: Vec<String>,
 ) -> Result<TokenRecord> {
     let group_id = match app.owner_kind() {
         OwnerType::Group => Some(app.owner_id),
@@ -85,7 +124,44 @@ pub async fn issue_tokens(
         }
         (_, existing) => existing,
     };
-    let access_token = uuid::Uuid::new_v4().to_string();
+    let jwt_access = app
+        .additional_information
+        .get("jwt_access_tokens")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let access_token = if jwt_access {
+        let subject = match user_id {
+            Some(id) => match repo::user_by_id(&state.db, id).await? {
+                Some(user) => user.username,
+                None => id.to_string(),
+            },
+            None => app.client_id.clone(),
+        };
+        let mut claims = Map::new();
+        claims.insert("iss".into(), json!(issuer_of(state)));
+        claims.insert("sub".into(), json!(subject));
+        let audience = match resources.len() {
+            0 => json!(app.client_id),
+            1 => json!(resources[0]),
+            _ => json!(resources),
+        };
+        claims.insert("aud".into(), audience);
+        claims.insert("client_id".into(), json!(app.client_id));
+        claims.insert("scope".into(), json!(scope.join(" ")));
+        let issued = Utc::now().timestamp();
+        claims.insert("iat".into(), json!(issued));
+        claims.insert("exp".into(), json!(issued + app.access_token_ttl as i64));
+        claims.insert("jti".into(), json!(uuid::Uuid::new_v4().to_string()));
+        if let Some(sid) = session_id.as_ref() {
+            claims.insert("sid".into(), json!(sid));
+        }
+        if let Some(gid) = group_id {
+            claims.insert("gid".into(), json!(gid));
+        }
+        state.jwt.sign(&claims)?
+    } else {
+        uuid::Uuid::new_v4().to_string()
+    };
     let refresh_token = if user_id.is_some() && app.grant_types.iter().any(|g| g == "refresh_token")
     {
         Some(uuid::Uuid::new_v4().to_string())
@@ -104,6 +180,7 @@ pub async fn issue_tokens(
         group_id,
         auth_time: Utc::now().timestamp(),
         scope,
+        resources,
     };
     state
         .store
@@ -214,23 +291,25 @@ fn console_authorize_redirect(console_url: &str, params: &BTreeMap<String, Strin
 }
 
 fn error_or_json(
+    app_state: &AppState,
     json_mode: bool,
     redirect_uri: &str,
     error: &str,
     description: &str,
     state: Option<&str>,
 ) -> Response {
+    let mut params = vec![
+        ("error", error.to_string()),
+        ("error_description", description.to_string()),
+        ("iss", issuer_of(app_state)),
+    ];
+    if let Some(state) = state {
+        params.push(("state", state.to_string()));
+    }
     if json_mode {
-        let mut params = vec![
-            ("error", error.to_string()),
-            ("error_description", description.to_string()),
-        ];
-        if let Some(state) = state {
-            params.push(("state", state.to_string()));
-        }
         return json_response(json!({ "redirect": append_query(redirect_uri, &params) }));
     }
-    error_redirect(redirect_uri, error, description, state)
+    error_redirect(redirect_uri, error, description, state, &issuer_of(app_state))
 }
 
 fn authorize_or_json(
@@ -250,10 +329,12 @@ fn error_redirect(
     error: &str,
     description: &str,
     state: Option<&str>,
+    issuer: &str,
 ) -> Response {
     let mut params = vec![
         ("error", error.to_string()),
         ("error_description", description.to_string()),
+        ("iss", issuer.to_string()),
     ];
     if let Some(state) = state {
         params.push(("state", state.to_string()));
@@ -370,6 +451,7 @@ pub async fn authorize_get(
         .unwrap_or(false);
     let user = principal.require_user()?.clone();
     let state_param = params.get("state").map(|v| v.to_string());
+    let resources = resource_list(&params.0)?;
 
     let client_id = match params.get("client_id") {
         Some(value) if !value.is_empty() => value.to_string(),
@@ -396,7 +478,7 @@ pub async fn authorize_get(
         None | Some("query") => "query".to_string(),
         Some("form_post") => "form_post".to_string(),
         Some(_) => {
-            return Ok(error_or_json(json_mode, 
+            return Ok(error_or_json(&state, json_mode, 
                 &redirect_uri,
                 "invalid_request",
                 "response_mode must be query or form_post",
@@ -410,7 +492,7 @@ pub async fn authorize_get(
         .map(|v| v.to_string())
         .unwrap_or_else(|| "code".into());
     if response_type != "code" {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "unsupported_response_type",
             "only response_type=code is supported",
@@ -428,7 +510,7 @@ pub async fn authorize_get(
         .iter()
         .find(|s| !app.scopes.iter().any(|allowed| allowed == *s))
     {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "invalid_scope",
             &format!("unknown scope: {unknown}"),
@@ -443,7 +525,7 @@ pub async fn authorize_get(
         .unwrap_or("S256")
         .to_string();
     if app.is_public && code_challenge.is_none() {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "invalid_request",
             "PKCE is required for public clients",
@@ -451,7 +533,7 @@ pub async fn authorize_get(
         ));
     }
     if code_challenge.is_some() && code_challenge_method != "S256" {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "invalid_request",
             "only the S256 code_challenge_method is supported",
@@ -468,7 +550,7 @@ pub async fn authorize_get(
         .iter()
         .find(|value| !matches!(**value, "none" | "login" | "consent" | "select_account"))
     {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "invalid_request",
             &format!("unsupported prompt value: {bad}"),
@@ -476,7 +558,7 @@ pub async fn authorize_get(
         ));
     }
     if prompts.contains(&"none") && prompts.len() > 1 {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "invalid_request",
             "prompt=none cannot be combined with other values",
@@ -490,7 +572,7 @@ pub async fn authorize_get(
         .and_then(|value| value.parse::<i64>().ok())
     {
         if Utc::now().timestamp() - auth_time > max_age {
-            return Ok(error_or_json(json_mode, 
+            return Ok(error_or_json(&state, json_mode, 
                 &redirect_uri,
                 "login_required",
                 "the authentication is older than max_age",
@@ -499,7 +581,7 @@ pub async fn authorize_get(
         }
     }
     if prompts.contains(&"login") {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "login_required",
             "the client asked for a fresh authentication",
@@ -515,7 +597,7 @@ pub async fn authorize_get(
     let force_consent = prompts.contains(&"consent");
 
     if prompts.contains(&"none") && !consented {
-        return Ok(error_or_json(json_mode, 
+        return Ok(error_or_json(&state, json_mode, 
             &redirect_uri,
             "consent_required",
             "the user has not granted these scopes",
@@ -533,12 +615,13 @@ pub async fn authorize_get(
             &redirect_uri,
             &scope,
             &params.0,
+            &resources,
             params.get("nonce").map(|v| v.to_string()),
             auth_time,
             Some(&response_mode),
         )
         .await?;
-        let mut query = vec![("code", code)];
+        let mut query = vec![("code", code), ("iss", issuer_of(&state))];
         if let Some(state_param) = state_param {
             query.push(("state", state_param));
         }
@@ -563,6 +646,7 @@ pub async fn authorize_get(
         code_challenge_method: params.get("code_challenge_method").map(|v| v.to_string()),
         user_id: user.id,
         response_type,
+        resources: resources.clone(),
     };
     state
         .store
@@ -575,6 +659,7 @@ pub async fn authorize_get(
         "sid": sid,
         "app": app_model,
         "scopes": scope,
+        "resources": resources,
         "redirect_uri": redirect_uri,
         "user": user.to_user(None, principal.is_platform_admin),
         "response_mode": response_mode,
@@ -605,6 +690,7 @@ async fn issue_code(
     redirect_uri: &str,
     scope: &[String],
     params: &BTreeMap<String, String>,
+    resources: &[String],
     nonce: Option<String>,
     auth_time: i64,
     response_mode: Option<&str>,
@@ -626,6 +712,7 @@ async fn issue_code(
         code_challenge_method: params.get("code_challenge_method").map(|v| v.to_string()),
         auth_time,
         response_mode: response_mode.map(|value| value.to_string()),
+        resources: resources.to_vec(),
     };
     state
         .store
@@ -700,6 +787,7 @@ pub async fn authorize_post(
                     "the user denied the request".to_string(),
                 ),
             ];
+            params.push(("iss", issuer_of(&state)));
             if let Some(state_param) = pending.state.clone() {
                 params.push(("state", state_param));
             }
@@ -708,12 +796,21 @@ pub async fn authorize_post(
                 "redirect": append_query(&pending.redirect_uri, &params),
             })));
         }
-        return Ok(error_redirect(
+        let mut denied = append_query(
             &pending.redirect_uri,
-            "access_denied",
-            "the user denied the request",
-            pending.state.as_deref(),
-        ));
+            &[
+                ("error", "access_denied".to_string()),
+                (
+                    "error_description",
+                    "the user denied the request".to_string(),
+                ),
+                ("iss", issuer_of(&state)),
+            ],
+        );
+        if let Some(state_param) = pending.state.clone() {
+            denied = append_query(&denied, &[("state", state_param)]);
+        }
+        return Ok(redirect_to(&denied, &[]));
     }
 
     let app = repo::app_by_id(&state.db, pending.app_id)
@@ -751,12 +848,13 @@ pub async fn authorize_post(
         &pending.redirect_uri,
         &pending.scope,
         &params,
+        &pending.resources,
         pending.nonce.clone(),
         pending.auth_time,
         Some(&response_mode),
     )
     .await?;
-    let mut query = vec![("code", code)];
+    let mut query = vec![("code", code), ("iss", issuer_of(&state))];
     if let Some(state_param) = pending.state.clone() {
         query.push(("state", state_param));
     }
@@ -859,6 +957,21 @@ pub async fn token_endpoint(
             if let Some(grant_id) = stored.grant_id {
                 let _ = repo::touch_grant(&state.db, grant_id).await;
             }
+            let requested = resource_list(&params.0)?;
+            if !requested.is_empty()
+                && !requested
+                    .iter()
+                    .all(|item| stored.resources.iter().any(|granted| granted == item))
+            {
+                return Err(invalid_request(
+                    "invalid_target: resource was not granted at authorization",
+                ));
+            }
+            let resources = if requested.is_empty() {
+                stored.resources.clone()
+            } else {
+                requested
+            };
             let record = issue_tokens(
                 &state,
                 &app,
@@ -866,6 +979,7 @@ pub async fn token_endpoint(
                 stored.scope.clone(),
                 None,
                 stored.grant_id,
+                resources,
             )
             .await?;
             let mut response = record.to_response();
@@ -969,6 +1083,21 @@ pub async fn token_endpoint(
             if !requested.is_empty() && requested.iter().all(|s| scope.iter().any(|x| x == s)) {
                 scope = requested;
             }
+            let requested = resource_list(&params.0)?;
+            if !requested.is_empty()
+                && !requested
+                    .iter()
+                    .all(|item| existing.resources.iter().any(|granted| granted == item))
+            {
+                return Err(invalid_request(
+                    "invalid_target: resource was not granted at authorization",
+                ));
+            }
+            let resources = if requested.is_empty() {
+                existing.resources.clone()
+            } else {
+                requested
+            };
             let _ = state.store.remove_access(&existing.access_token).await;
             let _ = state.store.remove_refresh(&refresh).await;
             let record = issue_tokens(
@@ -978,6 +1107,7 @@ pub async fn token_endpoint(
                 scope.clone(),
                 existing.session_id.clone(),
                 existing.grant_id,
+                resources,
             )
             .await?;
             let mut response = record.to_response();
@@ -1041,7 +1171,7 @@ pub async fn token_endpoint(
             {
                 return Err(invalid_request(format!("Invalid scope: {unknown}")));
             }
-            let record = issue_tokens(&state, &app, None, scope, None, None).await?;
+            let record = issue_tokens(&state, &app, None, scope, None, None, Vec::new()).await?;
             Ok(json_response(serde_json::to_value(record.to_response())?))
         }
         other => Err(invalid_request(format!("Unsupported grant_type: {other}"))),
@@ -1120,6 +1250,12 @@ pub async fn introspect(
         "username": username,
         "token_type": "Bearer",
         "exp": record.expiration / 1000,
+        "aud": match record.resources.len() {
+            0 => json!(record.client_id),
+            1 => json!(record.resources[0]),
+            _ => json!(record.resources),
+        },
+        "resource": record.resources,
         "gid": record.group_id.map(|id| id.to_string()),
     })))
 }
@@ -1191,6 +1327,7 @@ pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> 
         "jwks_uri": format!("{base}/jwks"),
         "revocation_endpoint": format!("{base}/oauth/revoke"),
         "introspection_endpoint": format!("{base}/oauth/introspect"),
+        "registration_endpoint": format!("{base}/oauth/register"),
         "end_session_endpoint": format!("{base}/oauth/logout"),
         "scopes_supported": ["openid", "profile", "email", "phone"],
         "response_types_supported": ["code"],
@@ -1206,7 +1343,7 @@ pub async fn discovery(State(state): State<SharedState>, headers: HeaderMap) -> 
         "claims_parameter_supported": false,
         "request_parameter_supported": false,
         "request_uri_parameter_supported": false,
-        "authorization_response_iss_parameter_supported": false,
+        "authorization_response_iss_parameter_supported": true,
         "frontchannel_logout_supported": false,
         "backchannel_logout_supported": false,
         "claims_supported": ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "at_hash", "c_hash",
@@ -1323,4 +1460,249 @@ mod tests {
             "https://a/cb?x=1&code=1"
         );
     }
+}
+
+// ------------------------------------------------------------------ dynamic client registration
+
+#[derive(Debug, serde::Deserialize)]
+pub struct RegisterRequest {
+    #[serde(default)]
+    pub redirect_uris: Vec<String>,
+    #[serde(default)]
+    pub grant_types: Option<Vec<String>>,
+    #[serde(default)]
+    pub response_types: Option<Vec<String>>,
+    #[serde(default)]
+    pub client_name: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub token_endpoint_auth_method: Option<String>,
+    #[serde(default)]
+    pub software_id: Option<String>,
+    #[serde(default)]
+    pub software_version: Option<String>,
+}
+
+fn dcr_error(error: &str, description: &str) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": error, "error_description": description })),
+    )
+        .into_response()
+}
+
+fn valid_dcr_redirect(uri: &str) -> bool {
+    if uri.len() > 1024 {
+        return false;
+    }
+    let Ok(parsed) = url::Url::parse(uri) else {
+        return false;
+    };
+    if parsed.fragment().is_some() || parsed.username() != "" || parsed.password().is_some() {
+        return false;
+    }
+    match parsed.scheme() {
+        "https" => true,
+        "http" => matches!(
+            parsed.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]")
+        ),
+        _ => false,
+    }
+}
+
+/// `POST /oauth/register` -- RFC 7591 dynamic client registration.
+pub async fn register_client(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Response> {
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .or_else(|| headers.get("x-real-ip").and_then(|v| v.to_str().ok()))
+        .unwrap_or("unknown")
+        .to_string();
+    let count = state
+        .store
+        .incr_window(&format!("v2:dcr:{ip}"), 60 * 60 * 1000)
+        .await?;
+    if count > 30 {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "error": "too_many_requests",
+                "error_description": "too many registrations from this address",
+            })),
+        )
+            .into_response());
+    }
+
+    let req: RegisterRequest = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => {
+            return Ok(dcr_error(
+                "invalid_client_metadata",
+                "request body must be a JSON object",
+            ))
+        }
+    };
+    if req.redirect_uris.is_empty() || req.redirect_uris.len() > 10 {
+        return Ok(dcr_error(
+            "invalid_redirect_uri",
+            "one to ten redirect_uris are required",
+        ));
+    }
+    if req.redirect_uris.iter().any(|uri| !valid_dcr_redirect(uri)) {
+        return Ok(dcr_error(
+            "invalid_redirect_uri",
+            "redirect_uris must be https URLs (http is allowed for localhost only)",
+        ));
+    }
+    let grant_types = req
+        .grant_types
+        .unwrap_or_else(|| vec!["authorization_code".into(), "refresh_token".into()]);
+    if grant_types.is_empty()
+        || grant_types.iter().any(|item| {
+            !matches!(item.as_str(), "authorization_code" | "refresh_token")
+        })
+        || !grant_types.iter().any(|item| item == "authorization_code")
+    {
+        return Ok(dcr_error(
+            "invalid_client_metadata",
+            "grant_types must be authorization_code and optionally refresh_token",
+        ));
+    }
+    if let Some(response_types) = req.response_types.as_ref() {
+        if response_types.len() != 1 || response_types[0] != "code" {
+            return Ok(dcr_error(
+                "invalid_client_metadata",
+                "only response_types=[\"code\"] is supported",
+            ));
+        }
+    }
+    let method = req
+        .token_endpoint_auth_method
+        .clone()
+        .unwrap_or_else(|| "none".into());
+    if !matches!(
+        method.as_str(),
+        "none" | "client_secret_basic" | "client_secret_post"
+    ) {
+        return Ok(dcr_error(
+            "invalid_client_metadata",
+            "token_endpoint_auth_method must be none, client_secret_basic or client_secret_post",
+        ));
+    }
+    let mut scopes: Vec<String> = req
+        .scope
+        .as_deref()
+        .map(|value| value.split_whitespace().map(str::to_string).collect())
+        .filter(|value: &Vec<String>| !value.is_empty())
+        .unwrap_or_else(|| {
+            vec![
+                "openid".into(),
+                "profile".into(),
+                "email".into(),
+            ]
+        });
+    scopes.sort();
+    scopes.dedup();
+    if scopes.iter().any(|item| {
+        !matches!(
+            item.as_str(),
+            "openid" | "profile" | "email" | "phone" | "offline_access"
+        )
+    }) {
+        return Ok(dcr_error(
+            "invalid_client_metadata",
+            "unsupported scope requested",
+        ));
+    }
+    let name = req
+        .client_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.chars().count() <= 64)
+        .unwrap_or("MCP client")
+        .to_string();
+    let is_public = method == "none";
+    let secret = if is_public {
+        None
+    } else {
+        Some(state.ids.client_secret())
+    };
+    let hash = match secret.as_ref() {
+        Some(value) => Some(crate::authn::hash_password(value)?),
+        None => None,
+    };
+    let client_id = state.ids.next_client_id();
+    // `apps.name` is unique (it predates DCR); keep the requested name visible but suffix it
+    // with a stable slice of the client id so two "MCP client" registrations do not collide.
+    let short = client_id.chars().rev().take(6).collect::<String>().chars().rev().collect::<String>();
+    let base_name: String = name.chars().take(48).collect();
+    let stored_name = format!("{base_name} ({short})");
+    let mut extra = json!({
+        "dcr": true,
+        "jwt_access_tokens": true,
+        "token_endpoint_auth_method": method,
+    });
+    if let Some(software_id) = req.software_id.as_deref() {
+        extra["software_id"] = json!(software_id);
+    }
+    if let Some(version) = req.software_version.as_deref() {
+        extra["software_version"] = json!(version);
+    }
+    let row = repo::insert_app(
+        &state.db,
+        state.ids.next_long(),
+        &client_id,
+        hash.as_deref(),
+        OwnerType::User,
+        0,
+        &stored_name,
+        Some("dynamically registered client"),
+        &req.redirect_uris,
+        &grant_types,
+        &scopes,
+        is_public,
+        0,
+    )
+    .await?;
+    // keep the extra metadata (insert_app does not take additional_information)
+    let _ = sqlx::query("UPDATE apps SET additional_information = $2 WHERE id = $1")
+        .bind(row.id)
+        .bind(extra)
+        .execute(&state.db)
+        .await?;
+    let _ = repo::audit(
+        &state.db,
+        state.ids.next_long(),
+        None,
+        "app.registered",
+        Some("app"),
+        Some(row.id),
+        None,
+        Some(json!({ "client_id": client_id, "ip": ip })),
+    )
+    .await;
+    let mut payload = json!({
+        "client_id": client_id,
+        "client_id_issued_at": Utc::now().timestamp(),
+        "redirect_uris": req.redirect_uris,
+        "grant_types": grant_types,
+        "response_types": ["code"],
+        "token_endpoint_auth_method": method,
+        "scope": scopes.join(" "),
+        "client_name": name,
+    });
+    if let Some(secret) = secret {
+        payload["client_secret"] = json!(secret);
+        payload["client_secret_expires_at"] = json!(0);
+    }
+    Ok((StatusCode::CREATED, Json(payload)).into_response())
 }
